@@ -1,6 +1,6 @@
 # 简化单基础可变文楷重建（WenKai / GB 四家族）
 
-本仓库以单一 Regular 400 轮廓为基础，为 WenKai 与 WenKai GB 各自派生普通版和 Mono 版单轴 `wght` 100–900 可变字体。算法只从固定 Regular 基础轮廓生成 Thin 100 与 Black 900 兼容母版，由 fontmake 插值生成完整可变字体；不复用旧四母版几何、臻楷轮廓或旧端点误差预算。
+本仓库以单一 Regular 400 轮廓为基础，为 WenKai 与 WenKai GB 各自派生普通版和 Mono 版单轴 `wght` 100–900 可变字体。算法只从固定 Regular 基础轮廓生成 Thin 100 与 Black 900 兼容母版，由默认编译器 `fontc`（可选回退 `fontmake`）插值生成完整可变字体；不复用旧四母版几何、臻楷轮廓或旧端点误差预算。
 
 ## 固定输入与仓库布局
 
@@ -24,7 +24,7 @@
 - Thin 100 对每个非组件字形执行逐字形安全限幅：以基础有向面积的 20% 为下限二分偏移，避免极细符号和中宫塌陷或反向。
 - Black 900 对每个非组件字形执行稀疏度/字腔限幅：按轮廓数量限制名义偏移为 `min(30, 8 + 108 / 轮廓数)`，并二分保证每个字腔保留至少 20% 基础面积，避免密集字形笔画粘连。实际逐字偏移保存在机器报告与 provenance。
 - 基础 UFO 清理 Glyphs 导出的 `com.github.googlei18n.ufo2ft.*` / `com.schriftgestaltung.*` 元数据，并写入 `com.github.googlei18n.cu2qu.curve_type = quadratic`，避免 Mono 预处理时重写轮廓。
-- 每个家族生成 Thin / Regular / Black 三个兼容母版与 designspace。默认使用 `fontmake -o variable --keep-overlaps --keep-direction --check-compatibility --no-production-names`（默认优化 `gvar`）；也可用 `--compiler fontc` 调用 Rust 编译器 `fontc 2.0.1`（`--keep-direction --no-production-names`，避免 Mono 字形名被生产名归一化，输出 TrueType 可变 TTF），两种编译器都必须通过同一套完整输出校验，并在机器报告/provenance 中记录实际编译器、命令与工具版本。
+- 每个家族生成 Thin / Regular / Black 三个兼容母版与 designspace。默认使用 Rust 编译器 `fontc 2.0.1`（`--keep-direction --no-production-names`，避免 Mono 字形名被生产名归一化，输出 TrueType 可变 TTF）；可用 `--compiler fontmake` 回退到 `fontmake -o variable --keep-overlaps --keep-direction --check-compatibility --no-production-names`（需先执行 `uv sync --extra fontmake`，并默认优化 `gvar`）。两种编译器都必须通过同一套完整输出校验，并在机器报告/provenance 中记录实际编译器、命令与工具版本。
 - 构建前校验 `sources/upstream-inputs.json` 中固定输入的 SHA-256，以及 `sources/shared` 当前提交与固定提交一致；准备、生成、编译、验证各阶段前后重新核对基础输入哈希，防止输入变化。
 
 ## 校验范围
@@ -41,9 +41,9 @@
 - 中间产物清理：默认保留 base/Thin/Black UFO 与 designspace（四家族 `du` 占用约 6.5 GiB）；`--clean-work` 在成功构建后仅删除该家族的这四个中间产物，`--clean-only` 清理指定家族已有中间产物而不重建。清理保留 `provenance.json`、报告与最终 TTF，并将删除路径、释放字节数和错误写入清理记录；失败构建不会触发清理。
 - 本文完成构建后已执行 `--clean-only` 清理四家族中间母版与 designspace：共释放 5,496.8 MiB 逻辑文件体积（`du` 占用约 6.5 GiB），四家族报告/ provenance 均记录 `complete=true`，最终四个 TTF 的 SHA-256 复核不变。
 
-## 实测结果（2026-12-24）
+## 实测结果（2026-12-25，默认 fontc）
 
-四个家族均在固定 `sources/shared` `7ec49cd9538e205f1f849c9eb747dea8c97ded9f` 上完成全量构建并通过全部机器检查（`errors` 均为空）；生成后独立复核了输出 SHA-256、九个命名实例、轴范围、字形/映射数及许可文件哈希。
+四个家族均在固定 `sources/shared` `7ec49cd9538e205f1f849c9eb747dea8c97ded9f` 上使用默认 `fontc` 完成全量构建并通过全部机器检查（`errors` 均为空）；生成后独立复核了输出 SHA-256、九个命名实例、轴范围、字形/映射数、许可文件哈希以及与 fontmake 基线的 A/B 一致性。
 
 | 项目 | WenKai VF | WenKai Mono VF | WenKai GB VF | WenKai Mono GB VF |
 | --- | --- | --- | --- | --- |
@@ -51,17 +51,17 @@
 | 字形数 | 47,368 | 47,481 | 47,310 | 47,423 |
 | 非退化几何检查字形 | 47,349 | 47,462 | 47,291 | 47,404 |
 | 编码映射数 | 46,948 | 46,968 | 46,948 | 46,968 |
-| 文件大小 | 63,010,644 字节（60.09 MiB） | 63,090,176 字节（60.17 MiB） | 63,598,104 字节（60.65 MiB） | 63,671,112 字节（60.72 MiB） |
-| SHA-256 | `3d86c533f25f5e524b4a4a566dddb2eb2edcf920ae4662c044079ff66e7811e6` | `bd6dd7ae6c0519d2d2c2a73d6e37e90c3f79c6888d411a773131478d4a453a00` | `ef290bcf3453e99d6670c5d1802547daab87d71dfd1a1a9b75c5ed125cbcb33a` | `f170da614c3b4accc002c10a0f1e90eadaeff87317bceb05e131a4f833947fc8` |
-| fontmake 编译 | 328.5 秒 | 297.4 秒 | 304.7 秒 | 286.8 秒 |
-| 输出验证 | 140.6 秒 | 139.7 秒 | 138.9 秒 | 140.2 秒 |
-| 完整构建（准备+母版+编译+验证） | 1081.8 秒 | 972.7 秒 | 961.4 秒 | 919.8 秒 |
+| 文件大小 | 62,993,168 字节（60.07 MiB） | 63,072,640 字节（60.15 MiB） | 63,582,524 字节（60.64 MiB） | 63,655,508 字节（60.71 MiB） |
+| SHA-256 | `e323017b4b3f132b315d13de7dc83ab0c65f055677fbfba036d7f5ab8050092b` | `e972bc7b025ef50e3a4a4fe9f623e3a6383e852b5e67aef5f0fe72b424be90b0` | `b979a21d3653b06cea0d18ef320d79421b4f345d9bc60422ef7b70e7fd66f5c6` | `eb2108db74454ef023c77701302ec848b464e1d137fb178139e5a0aa682db753` |
+| fontc 编译 | 20.5 秒 | 20.1 秒 | 20.1 秒 | 20.1 秒 |
+| 输出验证 | 139.5 秒 | 138.8 秒 | 138.7 秒 | 140.3 秒 |
+| 完整构建（准备+母版+编译+验证） | 604.9 秒 | 622.8 秒 | 604.2 秒 | 627.7 秒 |
 | 100/400/900 全字形几何失败 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
 | 九位置验证 | 通过 | 通过 | 通过 | 通过 |
 | 命名实例校验 | 9/9 通过 | 9/9 通过 | 9/9 通过 | 9/9 通过 |
 | 逐字形限幅（Thin / Black） | 189 / 31,785 | 189 / 31,804 | 160 / 31,925 | 160 / 31,944 |
 
-本次 `sources/shared` 相比旧快照包含 2026-12-20 至 12-24 的 `lite`、`gblite`、`fulldiff` 字形调整；GB 两个家族使用 `gblite` 输入并按 GB fontinfo/OFL 许可构建。四个文件合计约 241.63 MiB，顺序全量构建约 65.6 分钟（本机 Windows 实测）。
+本次 `sources/shared` 相比旧快照包含 2026-12-20 至 12-24 的 `lite`、`gblite`、`fulldiff` 字形调整；GB 两个家族使用 `gblite` 输入并按 GB fontinfo/OFL 许可构建。四个文件合计约 241.57 MiB，默认 fontc 顺序全量构建约 41.0 分钟（本机 Windows 实测；fontmake 基线为 241.63 MiB / 65.6 分钟）。
 
 - 机器报告：`sources/build-vf/reports/simple-wenkai.json`、`simple-wenkai-mono.json`、`simple-wenkai-gb.json`、`simple-wenkai-mono-gb.json`
 - provenance：`sources/build-vf/simple/{wenkai,wenkai-mono,wenkai-gb,wenkai-mono-gb}/provenance.json`
@@ -81,7 +81,7 @@
 - 四个 fontc 输出均通过 9 位置实例化、100/400/900 全字形几何（失败 0/0/0）、cmap/字宽/合法空白/特性标签及九个命名实例校验。
 - 与 fontmake 输出对比：字形顺序/字形名、cmap、轴与九个实例、主名称、表集合、GSUB/GPOS 特性标签全部一致；报告抽样面积相对差异为 `0.0`；fontc 输出略有缩小（约 15.6–17.5 KB）。
 - 四家族总耗时从约 65.6 分钟降至约 41.0 分钟，主要来自编译阶段（四家族合计 1217.4 秒 → 80.8 秒）。
-- 默认编译器仍为 `fontmake`，正式 `fonts/VF/` 输出保持 fontmake 基线；fontc A/B 输出、报告、provenance 与对比 JSON 保存在被忽略的 `sources/build-vf/ab-fontc/` 供检查。
+- 验证完成后默认编译器已切换为 `fontc`，正式 `fonts/VF/` 输出提升为 fontc 输出（SHA-256 与上表一致）；`fontmake` 降为可选回退依赖（`uv sync --extra fontmake` + `--compiler fontmake`）。A/B 的 fontc 产物、报告、provenance 与对比 JSON 保存在被忽略的 `sources/build-vf/ab-fontc/`，fontmake 基线产物保存在 `sources/build-vf/ab-fontmake/`。
 
 ## 许可与命名
 
@@ -107,8 +107,9 @@ uv sync
 # 全量构建四个家族
 uv run python sources/build_simple_variable.py
 
-# 使用 Rust fontc 编译器构建（默认仍是 fontmake）
-uv run python sources/build_simple_variable.py --compiler fontc --clean-work
+# 可选 fontmake 回退（先安装 optional extra）
+uv sync --extra fontmake
+uv run python sources/build_simple_variable.py --compiler fontmake --clean-work
 
 # 构建后自动清理中间产物
 uv run python sources/build_simple_variable.py --family wenkai --clean-work

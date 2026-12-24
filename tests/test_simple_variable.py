@@ -2,6 +2,7 @@
 
 import copy
 import hashlib
+import importlib.util
 import json
 from pathlib import Path
 import plistlib
@@ -163,6 +164,7 @@ class SimpleVariableTests(unittest.TestCase):
                 report = json.loads(report_path.read_text(encoding='utf-8'))
                 self.assertTrue(report['passed'], report)
                 self.assertEqual(report['errors'], [])
+                self.assertEqual(report['compiler'], 'fontc')
                 output = self.root / report['output']['path']
                 self.assertTrue(output.is_file())
                 self.assertEqual(report['output']['sha256'], simple.fingerprint(output))
@@ -250,6 +252,15 @@ class SimpleVariableTests(unittest.TestCase):
             )
             with instantiateVariableFont(font, {'wght': 400}) as instance:
                 self.assertEqual(set(instance.getGlyphSet().keys()), {'.notdef', 'A', 'B'})
+
+    @unittest.skipUnless(importlib.util.find_spec('fontmake'), 'fontmake optional extra not installed')
+    def test_fontmake_fallback_when_optional_extra_installed(self):
+        self.assertTrue(simple.build_family(self.root, 'wenkai', compiler='fontmake', verbose=False))
+        report = json.loads((self.root / 'sources/build-vf/reports/simple-wenkai.json').read_text(encoding='utf-8'))
+        self.assertTrue(report['passed'], report)
+        self.assertEqual(report['compiler'], 'fontmake')
+        self.assertIn('fontmake', report['compile_command'])
+        self.assertNotIn('fontc', report['compile_command'])
 
     def test_clean_work_keeps_outputs_provenance_and_reports(self):
         self.assertTrue(simple.build_family(self.root, 'wenkai', clean_work=True, verbose=False))

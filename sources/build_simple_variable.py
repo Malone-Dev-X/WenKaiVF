@@ -563,7 +563,7 @@ def _fontc_executable() -> str:
     raise FileNotFoundError('fontc executable not found; run uv sync or add fontc to PATH.')
 
 
-def _compile_variable(designspace: Path, output: Path, compiler: str = 'fontmake') -> list[str]:
+def _compile_variable(designspace: Path, output: Path, compiler: str = 'fontc') -> list[str]:
     if compiler == 'fontmake':
         command = [
             sys.executable,
@@ -857,7 +857,7 @@ def build_family(
     root: Path = ROOT,
     family_key: str = 'wenkai',
     *,
-    compiler: str = 'fontmake',
+    compiler: str = 'fontc',
     clean_work: bool = False,
     verbose: bool = True,
 ) -> bool:
@@ -975,7 +975,7 @@ def build_family(
             tool_versions={
                 tool: version(tool)
                 for tool in (
-                    ('fonttools', 'fontmake', 'fontc', 'ufoLib2', 'ufomerge')
+                    ('fonttools', 'fontc', 'ufoLib2', 'ufomerge')
                     if compiler == 'fontc'
                     else ('fonttools', 'fontmake', 'ufoLib2', 'ufomerge')
                 )
@@ -1027,7 +1027,10 @@ def main() -> int:
         help='Build only the selected family (repeatable; default builds all four)',
     )
     parser.add_argument(
-        '--compiler', choices=list(COMPILERS), default='fontmake', help='Font compiler backend (default: fontmake)'
+        '--compiler',
+        choices=list(COMPILERS),
+        default='fontc',
+        help='Font compiler backend (default: fontc; fontmake fallback requires uv sync --extra fontmake)',
     )
     cleanup = parser.add_mutually_exclusive_group()
     cleanup.add_argument(
