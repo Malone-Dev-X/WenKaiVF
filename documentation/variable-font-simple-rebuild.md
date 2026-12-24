@@ -67,6 +67,22 @@
 - provenance：`sources/build-vf/simple/{wenkai,wenkai-mono,wenkai-gb,wenkai-mono-gb}/provenance.json`
 - 四个输出与报告中的 SHA-256、字节数及 `fonts/VF/licenses/` 下三份许可文本哈希均已独立复核一致。
 
+### fontc A/B 验证（2026-12-25）
+
+在相同固定输入、母版与校验流程下，用 `--compiler fontc` 对四个家族执行了完整构建 A/B（`--clean-work`），四个输出均通过同一套完整校验。初次测试发现 fontc 默认生产名重命名会改动 Mono 的连字符字形名（如 `A-cyrillic` → `Acyrillic`），加入 `--no-production-names` 后与 fontmake 字形名保持一致（对应提交 `913894c`）。
+
+| 家族 | fontmake 编译 | fontc 编译 | fontmake 总耗时 | fontc 总耗时 | 文件大小变化（fontc - fontmake） | fontc SHA-256 |
+| --- | --- | --- | --- | --- | --- | --- |
+| WenKai VF | 328.5 秒 | 20.5 秒 | 1081.8 秒 | 604.9 秒 | -17,476 字节（62,993,168） | `e323017b4b3f132b315d13de7dc83ab0c65f055677fbfba036d7f5ab8050092b` |
+| WenKai Mono VF | 297.4 秒 | 20.1 秒 | 972.7 秒 | 622.8 秒 | -17,536 字节（63,072,640） | `e972bc7b025ef50e3a4a4fe9f623e3a6383e852b5e67aef5f0fe72b424be90b0` |
+| WenKai GB VF | 304.7 秒 | 20.1 秒 | 961.4 秒 | 604.2 秒 | -15,580 字节（63,582,524） | `b979a21d3653b06cea0d18ef320d79421b4f345d9bc60422ef7b70e7fd66f5c6` |
+| WenKai Mono GB VF | 286.8 秒 | 20.1 秒 | 919.8 秒 | 627.7 秒 | -15,604 字节（63,655,508） | `eb2108db74454ef023c77701302ec848b464e1d137fb178139e5a0aa682db753` |
+
+- 四个 fontc 输出均通过 9 位置实例化、100/400/900 全字形几何（失败 0/0/0）、cmap/字宽/合法空白/特性标签及九个命名实例校验。
+- 与 fontmake 输出对比：字形顺序/字形名、cmap、轴与九个实例、主名称、表集合、GSUB/GPOS 特性标签全部一致；报告抽样面积相对差异为 `0.0`；fontc 输出略有缩小（约 15.6–17.5 KB）。
+- 四家族总耗时从约 65.6 分钟降至约 41.0 分钟，主要来自编译阶段（四家族合计 1217.4 秒 → 80.8 秒）。
+- 默认编译器仍为 `fontmake`，正式 `fonts/VF/` 输出保持 fontmake 基线；fontc A/B 输出、报告、provenance 与对比 JSON 保存在被忽略的 `sources/build-vf/ab-fontc/` 供检查。
+
 ## 许可与命名
 
 - 四套输出主名称为 `WenKai VF`、`WenKai Mono VF`、`WenKai GB VF`、`WenKai Mono GB VF` 及各自九个命名实例；PostScript 名称不含保留名称。
