@@ -36,6 +36,7 @@ def make_font(path, style, width, glyphs):
     font.info.descender = -200
     font.info.versionMajor = 1
     font.info.versionMinor = 530
+    font.lib['public.unicodeVariationSequences'] = {'FE00': {'0041': 'B'}}
     for name, codepoint in glyphs:
         glyph = font.newGlyph(name)
         glyph.width = width
@@ -165,6 +166,10 @@ class SimpleVariableTests(unittest.TestCase):
                 self.assertTrue(report['passed'], report)
                 self.assertEqual(report['errors'], [])
                 self.assertEqual(report['compiler'], 'fontc')
+                self.assertEqual(
+                    report['checks']['uvs'],
+                    {'selectors': 1, 'mappings': 1, 'default_mappings': 0, 'nondefault_mappings': 1},
+                )
                 output = self.root / report['output']['path']
                 self.assertTrue(output.is_file())
                 self.assertEqual(report['output']['sha256'], simple.fingerprint(output))

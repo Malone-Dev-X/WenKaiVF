@@ -33,6 +33,7 @@
 
 - 输出仅含 `wght` 轴（100–900，默认 400），`fvar` 恰有九个命名实例且坐标正确。
 - 在 100、200、300、400、500、600、700、800、900 九个位置实际实例化，逐一核对完整字形覆盖、cmap、字宽、合法空白和 unitsPerEm；默认 400 核对编译后的 GSUB/GPOS 特性标签覆盖基础 `features.fea` 全部顶层标签。
+- 核对 `cmap` format 14 Unicode 变体序列（UVS）：从基础 `public.unicodeVariationSequences` 读取选择子/码位/目标字形，解析编译结果的 DefaultUVS 与 NonDefaultUVS 后逐项比对；当前源与四个输出均为 `FE00`/`FE01` 两个选择子、41 个映射（12 个 default、29 个 non-default），现有输出已在补充校验前独立逐项核对一致，后续构建报告包含 `checks.uvs`。
 - 在 100、400、900 端点对全部非退化字形检查有向面积符号与相对基础面积比例；400 接近原基础，100 缩小、900 增大且无反转/塌陷；九个采样位置抽样字形面积随字重严格递增。
 - 每个派生字形相对基础字形的轮廓数、点数、点类型、组件、字宽、编码和锚点结构摘要完全一致。
 - 主名称字段（family、subfamily、unique ID、full name、PostScript name、WWS/typographic family/subfamily）不含 OFL 保留名称 `霞鹜`、`霞鶩`、`落霞孤鹜`、`落霞孤鶩`、`LXGW`。
@@ -60,6 +61,8 @@
 | 九位置验证 | 通过 | 通过 | 通过 | 通过 |
 | 命名实例校验 | 9/9 通过 | 9/9 通过 | 9/9 通过 | 9/9 通过 |
 | 逐字形限幅（Thin / Black） | 189 / 31,785 | 189 / 31,804 | 160 / 31,925 | 160 / 31,944 |
+
+UVS：四个输出的 `cmap` format 14 均包含 `FE00`/`FE01` 两个变体选择子、共 41 个有效映射（12 default + 29 non-default），与 `public.unicodeVariationSequences` 源、fontmake 基线及 fontc A/B 输出逐项一致。
 
 本次 `sources/shared` 相比旧快照包含 2026-12-20 至 12-24 的 `lite`、`gblite`、`fulldiff` 字形调整；GB 两个家族使用 `gblite` 输入并按 GB fontinfo/OFL 许可构建。四个文件合计约 241.57 MiB，默认 fontc 顺序全量构建约 41.0 分钟（本机 Windows 实测；fontmake 基线为 241.63 MiB / 65.6 分钟）。
 

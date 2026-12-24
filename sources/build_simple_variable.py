@@ -439,6 +439,19 @@ def _collect_base_metrics(base_path: Path) -> dict[str, Any]:
             name = unicode_map.get(code)
             if name is not None:
                 samples[code] = name
+        raw_uvs = font.lib.get('public.unicodeVariationSequences', {})
+        if not isinstance(raw_uvs, dict):
+            raise ValueError('Base public.unicodeVariationSequences must be a mapping.')
+        uvs: dict[tuple[int, int], str] = {}
+        for selector_hex, mapping in raw_uvs.items():
+            if not isinstance(mapping, dict):
+                raise ValueError(f'UVS selector {selector_hex} must map codepoints to glyph names.')
+            selector = int(str(selector_hex), 16)
+            for code_hex, glyph_name in mapping.items():
+                key = (selector, int(str(code_hex), 16))
+                if key in uvs:
+                    raise ValueError(f'Duplicate UVS mapping for selector {selector_hex}, codepoint {code_hex}.')
+                uvs[key] = str(glyph_name)
         return dict(
             glyph_names=names,
             glyph_set=set(names),
@@ -446,6 +459,7 @@ def _collect_base_metrics(base_path: Path) -> dict[str, Any]:
             areas=areas,
             widths=widths,
             unicode_map=unicode_map,
+            uvs=uvs,
             empty=empty,
             contours=contours,
             points=points,
@@ -623,6 +637,28 @@ def _check_widths_and_cmap(instance: Any, base_metrics: dict[str, Any], label: s
             break
 
 
+def _check_uvs(font: Any, base_metrics: dict[str, Any], errors: list[str]) -> dict[str, int]:
+    best_cmap = font.getBestCmap() or {}
+    actual: dict[tuple[int, int], str | None] = {}
+    for table in font['cmap'].tables:
+        if table.format != 14:
+            continue
+        for selector, entries in table.uvsDict.items():
+            for codepoint, glyph_name in entries:
+                actual[(selector, codepoint)] = glyph_name if glyph_name is not None else best_cmap.get(codepoint)
+    expected = base_metrics.get('uvs', {})
+    if actual != expected:
+        missing = sorted(set(expected.items()) - set(actual.items()))[:5]
+        extra = sorted(set(actual.items()) - set(expected.items()))[:5]
+        errors.append(f'UVS mapping differs from base (missing={missing} extra={extra})')
+    return dict(
+        selectors=len({selector for selector, _ in expected}),
+        mappings=len(expected),
+        default_mappings=len({key for key, name in expected.items() if best_cmap.get(key[1]) == name}),
+        nondefault_mappings=len({key for key, name in expected.items() if best_cmap.get(key[1]) != name}),
+    )
+
+
 def _check_features(instance: Any, base_metrics: dict[str, Any], errors: list[str]) -> None:
     active_features = re.sub(r'#[^\n]*', '', base_metrics['features'])
     expected_tags = set(re.findall(r'\bfeature\s+([A-Za-z0-9_.]+)\s*\{', active_features))
@@ -673,6 +709,7 @@ def _validate_compiled(compiled: Path, base_metrics: dict[str, Any], report: dic
                 errors.append(f'unexpected named instance {style}')
         if 'cmap' not in variable:
             errors.append('compiled font lacks cmap')
+        checks['uvs'] = _check_uvs(variable, base_metrics, errors)
         checks['tables'] = sorted(variable.keys())
         areas_by_weight: dict[int, dict[str, float]] = {}
         endpoint_area_checks = {100, 400, 900}
