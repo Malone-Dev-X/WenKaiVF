@@ -1,0 +1,44 @@
+# WenKai VF / GB
+
+独立仓库，使用固定的 Regular 400 基础与单一轮廓变形算法，为 WenKai（文楷）与 WenKai GB 分别构建普通版和 Mono 版单轴 TrueType 可变字体。
+
+## 字体家族
+
+| 输出文件 | 字体名称 | 基础来源 |
+| --- | --- | --- |
+| `fonts/VF/WenKaiVF[wght].ttf` | WenKai VF | `sources/shared/lite` + `fulldiff` |
+| `fonts/VF/WenKaiMonoVF[wght].ttf` | WenKai Mono VF | `lite` + `fulldiff` + `monolgc` |
+| `fonts/VF/WenKaiGBVF[wght].ttf` | WenKai GB VF | `gblite` + `fulldiff` |
+| `fonts/VF/WenKaiMonoGBVF[wght].ttf` | WenKai Mono GB VF | `gblite` + `fulldiff` + `monolgc` |
+
+四个字体均为 `wght` 100–900、默认 400 的 `glyf + gvar` 可变 TTF，具备完整的九个命名实例：Thin 100、ExtraLight 200、Light 300、Regular 400、Medium 500、SemiBold 600、Bold 700、ExtraBold 800、Black 900。
+
+## 固定输入
+
+- `sources/shared` 为 Git submodule，固定到 `7ec49cd9538e205f1f849c9eb747dea8c97ded9f`（2026-12-24 最新 shared）。
+- `sources/fontinfo/` 与 `licenses/` 保存固定来源的 fontinfo 和 OFL 许可文本；来源 URL、提交与文件 SHA-256 记录在 `sources/upstream-inputs.json`，构建前会校验哈希及 Submodule 提交。
+- 本仓库使用全新本地提交历史，没有配置主仓库远端；原仓库及其中历史证据保持不动。
+
+## 构建
+
+需要 `requirements-vf.txt` 中的依赖：
+
+```bash
+uv run --offline --no-project --python 3.12 --with-requirements requirements-vf.txt python sources/build_simple_variable.py
+```
+
+可用 `--family wenkai|wenkai-mono|wenkai-gb|wenkai-mono-gb`（可重复）只构建指定家族。构建成功前只写临时文件，完成全部校验后才原子替换 `fonts/VF/` 中的 TTF；失败会保留机器报告且不替换已有输出。生成字体、母版、机器报告与 provenance 位于被忽略的 `fonts/VF/` 和 `sources/build-vf/`。
+
+回归测试：
+
+```bash
+uv run --offline --no-project --python 3.12 --with-requirements requirements-vf.txt python -m unittest discover -s tests -v
+```
+
+## 文档与演示
+
+- 设计、算法、校验和实测结果：[`documentation/variable-font-simple-rebuild.md`](documentation/variable-font-simple-rebuild.md)
+- 四家族交互展示与页面自测：[`documentation/variable-font-demo.html`](documentation/variable-font-demo.html)
+- 许可文本：`licenses/OFL-WenKai.txt`、`licenses/OFL-WenKaiGB.txt`、`licenses/OFL-shared.txt`
+
+输出主名称不含 OFL 保留名称（霞鹜、霞鶩、落霞孤鹜、落霞孤鶩、LXGW），字体内部保留原始版权与许可归属字段，输出目录同步分发全部许可文本。

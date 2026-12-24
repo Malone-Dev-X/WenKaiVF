@@ -1,0 +1,94 @@
+# 简化单基础可变文楷重建（WenKai / GB 四家族）
+
+本仓库以单一 Regular 400 轮廓为基础，为 WenKai 与 WenKai GB 各自派生普通版和 Mono 版单轴 `wght` 100–900 可变字体。算法只从固定 Regular 基础轮廓生成 Thin 100 与 Black 900 兼容母版，由 fontmake 插值生成完整可变字体；不复用旧四母版几何、臻楷轮廓或旧端点误差预算。
+
+## 固定输入与仓库布局
+
+- `sources/shared` 是 Git submodule，固定到 `7ec49cd9538e205f1f849c9eb747dea8c97ded9f`（2026-12-24 最新 shared），包含 `lite`、`gblite`、`fulldiff`、`monolgc` 及对应 OpenType 特性文件。
+- `sources/fontinfo/` 保存 WenKai 与 GB 固定提交的 fontinfo plist；`licenses/` 保存三份 OFL 文本。来源 URL、提交与文件 SHA-256 记录在 `sources/upstream-inputs.json`。
+- 构建入口 `sources/build_simple_variable.py` 支持四个家族键：
+
+| 家族键 | 字体名称 | 基础来源 | 输出 |
+| --- | --- | --- | --- |
+| `wenkai` | WenKai VF | `lite` + `fulldiff` + `features.fea` | `fonts/VF/WenKaiVF[wght].ttf` |
+| `wenkai-mono` | WenKai Mono VF | 上述 + `monolgc` + `features_mono.fea` | `fonts/VF/WenKaiMonoVF[wght].ttf` |
+| `wenkai-gb` | WenKai GB VF | `gblite` + `fulldiff` + `features.fea` | `fonts/VF/WenKaiGBVF[wght].ttf` |
+| `wenkai-mono-gb` | WenKai Mono GB VF | 上述 + `monolgc` + `features_mono.fea` | `fonts/VF/WenKaiMonoGBVF[wght].ttf` |
+
+- 本仓库为全新本地提交历史，主仓库无远端，原仓库保持不动。
+
+## 方案与实现
+
+- Regular 400 是唯一拓扑来源，保持轮廓不变；全部字形、cmap、布局、字宽与合法空白语义来自该基础。
+- Thin 100 与 Black 900 由同一基础轮廓通过确定性、带 miter 限幅的法线笔重变形生成；偏移为 Thin `-15`、Regular `0`、Black `+30` 字体单位，沿 `wght` 轴线性插值并登记九个命名实例：Thin 100、ExtraLight 200、Light 300、Regular 400、Medium 500、SemiBold 600、Bold 700、ExtraBold 800、Black 900。
+- Thin 100 对每个非组件字形执行逐字形安全限幅：以基础有向面积的 20% 为下限二分偏移，避免极细符号和中宫塌陷或反向。
+- Black 900 对每个非组件字形执行稀疏度/字腔限幅：按轮廓数量限制名义偏移为 `min(30, 8 + 108 / 轮廓数)`，并二分保证每个字腔保留至少 20% 基础面积，避免密集字形笔画粘连。实际逐字偏移保存在机器报告与 provenance。
+- 基础 UFO 清理 Glyphs 导出的 `com.github.googlei18n.ufo2ft.*` / `com.schriftgestaltung.*` 元数据，并写入 `com.github.googlei18n.cu2qu.curve_type = quadratic`，避免 Mono 预处理时重写轮廓。
+- 每个家族生成 Thin / Regular / Black 三个兼容母版与 designspace，使用 `fontmake -o variable --keep-overlaps --keep-direction --check-compatibility --no-production-names`，由 fontmake 默认优化 `gvar`。
+- 构建前校验 `sources/upstream-inputs.json` 中固定输入的 SHA-256，以及 `sources/shared` 当前提交与固定提交一致；准备、生成、编译、验证各阶段前后重新核对基础输入哈希，防止输入变化。
+
+## 校验范围
+
+`sources/build_simple_variable.py` 在发布前核对：
+
+- 输出仅含 `wght` 轴（100–900，默认 400），`fvar` 恰有九个命名实例且坐标正确。
+- 在 100、200、300、400、500、600、700、800、900 九个位置实际实例化，逐一核对完整字形覆盖、cmap、字宽、合法空白和 unitsPerEm；默认 400 核对编译后的 GSUB/GPOS 特性标签覆盖基础 `features.fea` 全部顶层标签。
+- 在 100、400、900 端点对全部非退化字形检查有向面积符号与相对基础面积比例；400 接近原基础，100 缩小、900 增大且无反转/塌陷；九个采样位置抽样字形面积随字重严格递增。
+- 每个派生字形相对基础字形的轮廓数、点数、点类型、组件、字宽、编码和锚点结构摘要完全一致。
+- 主名称字段（family、subfamily、unique ID、full name、PostScript name、WWS/typographic family/subfamily）不含 OFL 保留名称 `霞鹜`、`霞鶩`、`落霞孤鹜`、`落霞孤鶩`、`LXGW`。
+- 校验全部通过后才原子替换正式 TTF 并复制全部 `licenses/*.txt` 到 `fonts/VF/licenses/`；失败保留机器报告且不替换已有输出。
+- 构建成功后将 provenance、机器报告写入被忽略的 `sources/build-vf/simple/{stem}/provenance.json` 与 `sources/build-vf/reports/simple-{stem}.json`。
+
+## 实测结果（2026-12-24）
+
+四个家族均在固定 `sources/shared` `7ec49cd9538e205f1f849c9eb747dea8c97ded9f` 上完成全量构建并通过全部机器检查（`errors` 均为空）；生成后独立复核了输出 SHA-256、九个命名实例、轴范围、字形/映射数及许可文件哈希。
+
+| 项目 | WenKai VF | WenKai Mono VF | WenKai GB VF | WenKai Mono GB VF |
+| --- | --- | --- | --- | --- |
+| 基础来源 | `lite` + `fulldiff` | `lite` + `fulldiff` + `monolgc` | `gblite` + `fulldiff` | `gblite` + `fulldiff` + `monolgc` |
+| 字形数 | 47,368 | 47,481 | 47,310 | 47,423 |
+| 非退化几何检查字形 | 47,349 | 47,462 | 47,291 | 47,404 |
+| 编码映射数 | 46,948 | 46,968 | 46,948 | 46,968 |
+| 文件大小 | 63,010,644 字节（60.09 MiB） | 63,090,176 字节（60.17 MiB） | 63,598,104 字节（60.65 MiB） | 63,671,112 字节（60.72 MiB） |
+| SHA-256 | `3d86c533f25f5e524b4a4a566dddb2eb2edcf920ae4662c044079ff66e7811e6` | `bd6dd7ae6c0519d2d2c2a73d6e37e90c3f79c6888d411a773131478d4a453a00` | `ef290bcf3453e99d6670c5d1802547daab87d71dfd1a1a9b75c5ed125cbcb33a` | `f170da614c3b4accc002c10a0f1e90eadaeff87317bceb05e131a4f833947fc8` |
+| fontmake 编译 | 328.5 秒 | 297.4 秒 | 304.7 秒 | 286.8 秒 |
+| 输出验证 | 140.6 秒 | 139.7 秒 | 138.9 秒 | 140.2 秒 |
+| 完整构建（准备+母版+编译+验证） | 1081.8 秒 | 972.7 秒 | 961.4 秒 | 919.8 秒 |
+| 100/400/900 全字形几何失败 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 九位置验证 | 通过 | 通过 | 通过 | 通过 |
+| 命名实例校验 | 9/9 通过 | 9/9 通过 | 9/9 通过 | 9/9 通过 |
+| 逐字形限幅（Thin / Black） | 189 / 31,785 | 189 / 31,804 | 160 / 31,925 | 160 / 31,944 |
+
+本次 `sources/shared` 相比旧快照包含 2026-12-20 至 12-24 的 `lite`、`gblite`、`fulldiff` 字形调整；GB 两个家族使用 `gblite` 输入并按 GB fontinfo/OFL 许可构建。四个文件合计约 241.63 MiB，顺序全量构建约 65.6 分钟（本机 Windows 实测）。
+
+- 机器报告：`sources/build-vf/reports/simple-wenkai.json`、`simple-wenkai-mono.json`、`simple-wenkai-gb.json`、`simple-wenkai-mono-gb.json`
+- provenance：`sources/build-vf/simple/{wenkai,wenkai-mono,wenkai-gb,wenkai-mono-gb}/provenance.json`
+- 四个输出与报告中的 SHA-256、字节数及 `fonts/VF/licenses/` 下三份许可文本哈希均已独立复核一致。
+
+## 许可与命名
+
+- 四套输出主名称为 `WenKai VF`、`WenKai Mono VF`、`WenKai GB VF`、`WenKai Mono GB VF` 及各自九个命名实例；PostScript 名称不含保留名称。
+- 字体内部保留原始 `LXGW` / `Fontworks Inc.` / `Klee` 版权与许可归属字段；构建成功将 `licenses/OFL-WenKai.txt`、`licenses/OFL-WenKaiGB.txt`、`licenses/OFL-shared.txt` 复制到 `fonts/VF/licenses/`。
+- 新派生字体未使用臻楷轮廓；GB 家族使用共享仓库的 `gblite` 输入，并按对应 GB fontinfo 与许可构建。
+
+## HTML 展示与测试页
+
+`documentation/variable-font-demo.html` 直接加载四个输出 TTF，提供字重/字号/文字控件、九个命名实例预设、四个家族实时对比、四套九字重采样格和页面自测。实测页面自测 12/12 通过：四个字体面均显示已加载，九字重驱动、四家族文字同步、字号、九个预设按钮、36 个采样格及点击切换全部正常；并在无头 Chrome 中额外验证 600 预设与 800 采样格切换均正确驱动四家族样式。若浏览器因 `file://` 限制拒绝加载字体，在仓库根目录启动：
+
+```bash
+python -m http.server 8080 --bind 127.0.0.1
+# 打开 http://127.0.0.1:8080/documentation/variable-font-demo.html
+```
+
+## 复现命令
+
+```bash
+# 全量构建四个家族
+uv run --offline --no-project --python 3.12 --with-requirements requirements-vf.txt python sources/build_simple_variable.py
+
+# 单独构建 GB Mono
+uv run --offline --no-project --python 3.12 --with-requirements requirements-vf.txt python sources/build_simple_variable.py --family wenkai-mono-gb
+
+# 回归测试
+uv run --offline --no-project --python 3.12 --with-requirements requirements-vf.txt python -m unittest discover -s tests -v
+```

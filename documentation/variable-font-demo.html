@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WenKai VF / GB 100–900 可变字体展示与测试</title>
+  <style>
+    :root {
+      --wght: 400;
+      --size: 48;
+      color-scheme: light dark;
+      font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #f5f4ef;
+      color: #1d2420;
+      line-height: 1.5;
+      padding: 24px;
+    }
+    main { max-width: 1240px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 8px 20px;
+      margin-bottom: 18px;
+    }
+    h1 { font-size: clamp(1.35rem, 2.5vw, 2rem); margin: 0; }
+    h2 { font-size: 1.1rem; margin: 0 0 10px; }
+    h3 { font-size: 0.95rem; margin: 0 0 6px; color: #55635b; }
+    .lede { color: #55635b; margin: 0; }
+    .badge {
+      display: inline-block;
+      border: 1px solid #c8d0c6;
+      border-radius: 999px;
+      padding: 2px 10px;
+      font-size: 0.78rem;
+      color: #365c48;
+      background: #eef5ef;
+    }
+    .panel {
+      background: #fffdf8;
+      border: 1px solid #d8ddd3;
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin-bottom: 16px;
+      box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
+    }
+    .controls {
+      display: grid;
+      grid-template-columns: minmax(250px, 1.5fr) minmax(220px, 1fr) minmax(180px, 0.8fr);
+      gap: 16px 24px;
+      align-items: end;
+    }
+    @media (max-width: 860px) { .controls { grid-template-columns: 1fr; } }
+    label { display: block; font-size: 0.86rem; color: #55635b; margin-bottom: 5px; }
+    .slider-row { display: flex; align-items: center; gap: 10px; }
+    input[type="range"] { accent-color: #2c7050; width: 100%; }
+    input[type="number"], select, textarea {
+      font: inherit;
+      color: inherit;
+      background: #fff;
+      border: 1px solid #bfc9bd;
+      border-radius: 8px;
+      padding: 7px 9px;
+    }
+    input[type="number"] { width: 82px; }
+    textarea { width: 100%; min-height: 74px; resize: vertical; }
+    button {
+      font: inherit;
+      color: inherit;
+      border: 1px solid #bfc9bd;
+      border-radius: 8px;
+      padding: 6px 10px;
+      background: #f8faf6;
+      cursor: pointer;
+    }
+    button:hover { background: #edf4ed; }
+    button[aria-pressed="true"] {
+      background: #245d43;
+      border-color: #245d43;
+      color: #fff;
+    }
+    .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .presets button { font-size: 0.78rem; padding: 4px 8px; }
+    .specimen-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 760px) { .specimen-grid { grid-template-columns: 1fr; } }
+    .specimen-card {
+      border: 1px solid #d8ddd3;
+      border-radius: 12px;
+      background: #fff;
+      padding: 14px 16px 10px;
+      min-width: 0;
+    }
+    .specimen-meta {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.8rem;
+      color: #55635b;
+      margin-bottom: 4px;
+    }
+    .specimen {
+      margin: 0;
+      padding: 16px 4px;
+      font-size: calc(var(--size) * 1px);
+      font-weight: var(--wght);
+      font-variation-settings: "wght" var(--wght);
+      line-height: 1.35;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      min-height: 132px;
+      color: #111;
+    }
+    .specimen.regular { font-family: "WenKai VF", "WenKai VF Fallback", serif; }
+    .specimen.mono { font-family: "WenKai Mono VF", "WenKai VF Fallback", monospace; }
+    .specimen.gb { font-family: "WenKai GB VF", "WenKai VF Fallback", serif; }
+    .specimen.mono-gb { font-family: "WenKai Mono GB VF", "WenKai VF Fallback", monospace; }
+    .specimen-fallback {
+      font-size: 0.8rem;
+      color: #7b4a13;
+      display: none;
+      margin: 0 4px 8px;
+    }
+    .specimen-fallback.show { display: block; }
+    .font-status { font-size: 0.8rem; }
+    .ok { color: #236046; }
+    .bad { color: #a32d2d; }
+    .sweep {
+      display: grid;
+      grid-template-columns: repeat(9, minmax(48px, 1fr));
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+    }
+    .sweep-cell {
+      border: 1px solid #d8ddd3;
+      border-radius: 8px;
+      background: #fff;
+      padding: 7px 4px 5px;
+      text-align: center;
+      cursor: pointer;
+      min-width: 48px;
+    }
+    .sweep-cell:hover { border-color: #2c7050; background: #f4faf5; }
+    .sweep-cell[aria-pressed="true"] {
+      border-color: #2c7050;
+      box-shadow: 0 0 0 2px rgb(44 112 80 / 18%);
+    }
+    .sweep-label {
+      display: block;
+      font-size: 0.68rem;
+      color: #55635b;
+      font-family: ui-monospace, Consolas, monospace;
+      margin-bottom: 2px;
+    }
+    .sweep-char {
+      display: block;
+      font-size: clamp(17px, 2.4vw, 27px);
+      color: #111;
+      line-height: 1.15;
+      white-space: nowrap;
+    }
+    .sweep-char.regular { font-family: "WenKai VF", "WenKai VF Fallback", serif; }
+    .sweep-char.mono { font-family: "WenKai Mono VF", "WenKai VF Fallback", monospace; }
+    .sweep-char.gb { font-family: "WenKai GB VF", "WenKai VF Fallback", serif; }
+    .sweep-char.mono-gb { font-family: "WenKai Mono GB VF", "WenKai VF Fallback", monospace; }
+    .test-list { margin: 10px 0 0; padding: 0; list-style: none; font-size: 0.9rem; }
+    .test-list li { padding: 3px 0; }
+    .test-list .pass::before { content: "✓ "; color: #236046; font-weight: 700; }
+    .test-list .fail::before { content: "✗ "; color: #a32d2d; font-weight: 700; }
+    .test-list .fail { color: #a32d2d; }
+    #test-summary { font-weight: 700; margin-left: 8px; }
+    .note { font-size: 0.82rem; color: #55635b; margin: 8px 0 0; }
+    code { font-family: ui-monospace, Consolas, monospace; font-size: 0.86em; }
+    footer { font-size: 0.8rem; color: #55635b; padding: 4px 2px 20px; }
+    @font-face {
+      font-family: "WenKai VF";
+      src: url("../fonts/VF/WenKaiVF[wght].ttf") format("truetype");
+      font-style: normal;
+      font-weight: 100 900;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "WenKai Mono VF";
+      src: url("../fonts/VF/WenKaiMonoVF[wght].ttf") format("truetype");
+      font-style: normal;
+      font-weight: 100 900;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "WenKai GB VF";
+      src: url("../fonts/VF/WenKaiGBVF[wght].ttf") format("truetype");
+      font-style: normal;
+      font-weight: 100 900;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "WenKai Mono GB VF";
+      src: url("../fonts/VF/WenKaiMonoGBVF[wght].ttf") format("truetype");
+      font-style: normal;
+      font-weight: 100 900;
+      font-display: swap;
+    }
+    .specimen.regular, .specimen.mono, .specimen.gb, .specimen.mono-gb,
+    .sweep-char.regular, .sweep-char.mono, .sweep-char.gb, .sweep-char.mono-gb { font-optical-sizing: none; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>WenKai VF / GB 100–900 可变字体展示与测试</h1>
+    <span class="badge">wght 100–900 · 默认 400 · 九个命名实例</span>
+    <p class="lede">单一 Regular 400 基础派生的 WenKai、WenKai GB 与两个 Mono 家族单轴 TrueType 可变字体。</p>
+  </header>
+
+  <section class="panel" aria-label="可变字体控制">
+    <div class="controls">
+      <div>
+        <label for="weight-range">字重 wght：<strong id="weight-readout">400</strong></label>
+        <div class="slider-row">
+          <input id="weight-range" type="range" min="100" max="900" step="1" value="400" aria-label="字重滑块">
+          <input id="weight-number" type="number" min="100" max="900" step="1" value="400" aria-label="字重数值">
+        </div>
+        <div class="presets" aria-label="字重预设">
+          <button type="button" data-weight="100">Thin 100</button>
+          <button type="button" data-weight="200">ExtraLight 200</button>
+          <button type="button" data-weight="300">Light 300</button>
+          <button type="button" data-weight="400">Regular 400</button>
+          <button type="button" data-weight="500">Medium 500</button>
+          <button type="button" data-weight="600">SemiBold 600</button>
+          <button type="button" data-weight="700">Bold 700</button>
+          <button type="button" data-weight="800">ExtraBold 800</button>
+          <button type="button" data-weight="900">Black 900</button>
+        </div>
+      </div>
+      <div>
+        <label for="specimen-text">测试文字</label>
+        <textarea id="specimen-text" spellcheck="false">永国鬱變龍一 A 8 ，。！？
+文楷 GB The quick brown fox 0123456789
+e\u0301 a\u0308 组合符　中宫</textarea>
+      </div>
+      <div>
+        <label for="size-range">字号：<strong id="size-readout">48</strong> px</label>
+        <div class="slider-row">
+          <input id="size-range" type="range" min="18" max="96" step="1" value="48" aria-label="字号滑块">
+          <input id="size-number" type="number" min="18" max="96" step="1" value="48" aria-label="字号数值">
+        </div>
+        <p class="note">字体加载状态：<span id="font-status" class="font-status">检测中…</span></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="specimen-grid" aria-label="四家族实时对比">
+    <article class="specimen-card">
+      <h2>普通版 · WenKai VF</h2>
+      <div class="specimen-meta"><span>font-family: WenKai VF</span><span>wght <span class="meta-weight">400</span></span></div>
+      <p id="specimen-regular" class="specimen regular" data-family="regular" aria-live="polite"></p>
+      <p id="fallback-regular" class="specimen-fallback">字体未加载：请在仓库根目录启动 HTTP 服务后打开本页（不要直接用 file:// 打开）。</p>
+    </article>
+    <article class="specimen-card">
+      <h2>Mono 版 · WenKai Mono VF</h2>
+      <div class="specimen-meta"><span>font-family: WenKai Mono VF</span><span>wght <span class="meta-weight">400</span></span></div>
+      <p id="specimen-mono" class="specimen mono" data-family="mono" aria-live="polite"></p>
+      <p id="fallback-mono" class="specimen-fallback">字体未加载：请在仓库根目录启动 HTTP 服务后打开本页（不要直接用 file:// 打开）。</p>
+    </article>
+    <article class="specimen-card">
+      <h2>GB · WenKai GB VF</h2>
+      <div class="specimen-meta"><span>font-family: WenKai GB VF</span><span>wght <span class="meta-weight">400</span></span></div>
+      <p id="specimen-gb" class="specimen gb" data-family="gb" aria-live="polite"></p>
+      <p id="fallback-gb" class="specimen-fallback">字体未加载：请在仓库根目录启动 HTTP 服务后打开本页（不要直接用 file:// 打开）。</p>
+    </article>
+    <article class="specimen-card">
+      <h2>Mono GB · WenKai Mono GB VF</h2>
+      <div class="specimen-meta"><span>font-family: WenKai Mono GB VF</span><span>wght <span class="meta-weight">400</span></span></div>
+      <p id="specimen-mono-gb" class="specimen mono-gb" data-family="mono-gb" aria-live="polite"></p>
+      <p id="fallback-mono-gb" class="specimen-fallback">字体未加载：请在仓库根目录启动 HTTP 服务后打开本页（不要直接用 file:// 打开）。</p>
+    </article>
+  </section>
+
+  <section class="panel" aria-label="九字重采样">
+    <h2>九字重采样（点击格子可切换上方字重）</h2>
+    <h3>普通版 WenKai VF</h3>
+    <div id="sweep-regular" class="sweep" aria-label="普通版九字重采样"></div>
+    <h3 style="margin-top: 14px;">Mono 版 WenKai Mono VF</h3>
+    <div id="sweep-mono" class="sweep" aria-label="Mono版九字重采样"></div>
+    <h3 style="margin-top: 14px;">GB WenKai GB VF</h3>
+    <div id="sweep-gb" class="sweep" aria-label="GB版九字重采样"></div>
+    <h3 style="margin-top: 14px;">Mono GB WenKai Mono GB VF</h3>
+    <div id="sweep-mono-gb" class="sweep" aria-label="Mono GB版九字重采样"></div>
+    <p class="note">每格使用自身的静态 wght 展示，用来直观比较 Thin 100 到 Black 900 的笔画、字腔与密集字形间隙。</p>
+  </section>
+
+  <section class="panel" aria-label="页面自测">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <h2 style="margin:0;">页面自测</h2>
+      <button id="run-tests" type="button">运行页面自测</button>
+      <span id="test-summary" role="status">尚未运行</span>
+    </div>
+    <ul id="test-results" class="test-list"></ul>
+    <p class="note">页面自测检查四个字体面是否加载、字重/字号控件是否驱动四家族实时样式、九个命名实例、四套九字重采样与交互切换。更底层的 fvar/gvar、全字形几何和报告哈希由仓库构建脚本及回归测试检查。</p>
+  </section>
+
+  <footer>
+    输出文件：<code>fonts/VF/WenKaiVF[wght].ttf</code>、<code>fonts/VF/WenKaiMonoVF[wght].ttf</code>、<code>fonts/VF/WenKaiGBVF[wght].ttf</code>、<code>fonts/VF/WenKaiMonoGBVF[wght].ttf</code> ·
+    设计、来源与复现见 <code>documentation/variable-font-simple-rebuild.md</code>。
+  </footer>
+</main>
+<script>
+(() => {
+  const weights = [100, 200, 300, 400, 500, 600, 700, 800, 900];
+  const root = document.documentElement;
+  const range = document.getElementById('weight-range');
+  const number = document.getElementById('weight-number');
+  const weightReadout = document.getElementById('weight-readout');
+  const sizeRange = document.getElementById('size-range');
+  const sizeNumber = document.getElementById('size-number');
+  const sizeReadout = document.getElementById('size-readout');
+  const textInput = document.getElementById('specimen-text');
+  const specimens = {
+    regular: document.getElementById('specimen-regular'),
+    mono: document.getElementById('specimen-mono'),
+    gb: document.getElementById('specimen-gb'),
+    'mono-gb': document.getElementById('specimen-mono-gb'),
+  };
+  const fallbacks = {
+    regular: document.getElementById('fallback-regular'),
+    mono: document.getElementById('fallback-mono'),
+    gb: document.getElementById('fallback-gb'),
+    'mono-gb': document.getElementById('fallback-mono-gb'),
+  };
+  const fontStatus = document.getElementById('font-status');
+  const testSummary = document.getElementById('test-summary');
+  const testResults = document.getElementById('test-results');
+  const presetButtons = [...document.querySelectorAll('.presets button')];
+  const defaultText = textInput.value;
+
+  function normalizeWeight(value) {
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) return 400;
+    return Math.min(900, Math.max(100, Math.round(numeric)));
+  }
+  function normalizeSize(value) {
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) return 48;
+    return Math.min(96, Math.max(18, Math.round(numeric)));
+  }
+  function setWeight(value) {
+    const weight = normalizeWeight(value);
+    range.value = String(weight);
+    number.value = String(weight);
+    weightReadout.textContent = String(weight);
+    root.style.setProperty('--wght', String(weight));
+    document.querySelectorAll('.meta-weight').forEach((node) => { node.textContent = String(weight); });
+    presetButtons.forEach((button) => button.setAttribute('aria-pressed', String(Number(button.dataset.weight) === weight)));
+    document.querySelectorAll('.sweep-cell').forEach((cell) => cell.setAttribute('aria-pressed', String(Number(cell.dataset.weight) === weight)));
+    window.__vfDemoWeight = weight;
+  }
+  function setSize(value) {
+    const size = normalizeSize(value);
+    sizeRange.value = String(size);
+    sizeNumber.value = String(size);
+    sizeReadout.textContent = String(size);
+    root.style.setProperty('--size', String(size));
+  }
+  function syncText(value) {
+    Object.values(specimens).forEach((node) => { node.textContent = value; });
+  }
+
+  range.addEventListener('input', () => setWeight(range.value));
+  number.addEventListener('input', () => setWeight(number.value));
+  sizeRange.addEventListener('input', () => setSize(sizeRange.value));
+  sizeNumber.addEventListener('input', () => setSize(sizeNumber.value));
+  textInput.addEventListener('input', () => syncText(textInput.value));
+  presetButtons.forEach((button) => button.addEventListener('click', () => setWeight(button.dataset.weight)));
+
+  function buildSweep(container, familyClass) {
+    container.textContent = '';
+    for (const weight of weights) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'sweep-cell';
+      button.dataset.weight = String(weight);
+      button.setAttribute('aria-label', `设置字重 ${weight}`);
+      const label = document.createElement('span');
+      label.className = 'sweep-label';
+      label.textContent = String(weight);
+      const text = document.createElement('span');
+      text.className = `sweep-char ${familyClass}`;
+      text.style.fontWeight = String(weight);
+      text.style.fontVariationSettings = `"wght" ${weight}`;
+      text.textContent = '永鬱国A8';
+      button.append(label, text);
+      button.addEventListener('click', () => setWeight(weight));
+      container.append(button);
+    }
+  }
+  const sweepContainers = {
+    regular: document.getElementById('sweep-regular'),
+    mono: document.getElementById('sweep-mono'),
+    gb: document.getElementById('sweep-gb'),
+    'mono-gb': document.getElementById('sweep-mono-gb'),
+  };
+  for (const [familyClass, container] of Object.entries(sweepContainers)) {
+    buildSweep(container, familyClass);
+  }
+
+  async function loadFonts() {
+    const faces = [
+      {name: 'WenKai VF', label: 'WenKai VF（普通版）', fallback: fallbacks.regular},
+      {name: 'WenKai Mono VF', label: 'WenKai Mono VF（Mono 版）', fallback: fallbacks.mono},
+      {name: 'WenKai GB VF', label: 'WenKai GB VF（GB 版）', fallback: fallbacks.gb},
+      {name: 'WenKai Mono GB VF', label: 'WenKai Mono GB VF（Mono GB 版）', fallback: fallbacks['mono-gb']},
+    ];
+    await document.fonts.ready;
+    const results = [];
+    for (const face of faces) {
+      let ok = false;
+      try {
+        const loaded = await document.fonts.load(`400 48px "${face.name}"`, '永鬱国A8');
+        ok = loaded.length > 0 && document.fonts.check(`400 48px "${face.name}"`);
+      } catch (error) {
+        console.error(error);
+      }
+      face.fallback.classList.toggle('show', !ok);
+      results.push({name: face.name, ok});
+    }
+    const allOk = results.every((item) => item.ok);
+    fontStatus.textContent = results.map((item) => `${item.name}: ${item.ok ? '已加载' : '未加载'}`).join(' · ');
+    fontStatus.className = `font-status ${allOk ? 'ok' : 'bad'}`;
+    window.__vfFontStatus = Object.fromEntries(results.map((item) => [item.name, item.ok]));
+    return results;
+  }
+
+  function addResult(list, passed, message) {
+    const item = document.createElement('li');
+    item.className = passed ? 'pass' : 'fail';
+    item.textContent = message;
+    list.append(item);
+  }
+
+  async function runTests() {
+    const results = document.getElementById('test-results');
+    results.textContent = '';
+    testSummary.textContent = '运行中…';
+    let failures = 0;
+    const check = (passed, message) => {
+      addResult(results, passed, message);
+      if (!passed) failures += 1;
+    };
+
+    const fontResults = await loadFonts();
+    for (const item of fontResults) {
+      check(item.ok, `${item.name} 字体面已加载并可渲染 48px`);
+    }
+
+    const originalWeight = Number(range.value);
+    const originalSize = Number(sizeRange.value);
+    const originalText = textInput.value;
+    const sample = '永鬱国A8 e\u0301\nMono GB 0123';
+
+    setWeight(100);
+    textInput.value = sample;
+    syncText(sample);
+    check(Object.values(specimens).every((node) => node.textContent === sample), '测试文字同步到四个家族');
+
+    let weightOk = true;
+    for (const weight of weights) {
+      setWeight(weight);
+      for (const node of Object.values(specimens)) {
+        const style = getComputedStyle(node);
+        if (String(style.fontWeight) !== String(weight) || !style.fontVariationSettings.includes(String(weight))) {
+          weightOk = false;
+          break;
+        }
+      }
+      if (!weightOk) break;
+    }
+    check(weightOk, '九个采样字重均驱动四家族的 font-weight 与 font-variation-settings');
+
+    setSize(64);
+    const sizes = Object.values(specimens).map((node) => getComputedStyle(node).fontSize);
+    check(sizes.every((size) => size === '64px'), `字号控件生效（四家族计算字号 ${sizes.join(' / ')}）`);
+    setSize(48);
+
+    let presetsOk = true;
+    for (const button of presetButtons) {
+      button.click();
+      const expected = Number(button.dataset.weight);
+      if (Number(range.value) !== expected || Number(number.value) !== expected) {
+        presetsOk = false;
+        break;
+      }
+    }
+    check(presetsOk, '九个命名实例预设按钮均正确更新字重');
+
+    const cells = [...document.querySelectorAll('.sweep-cell')];
+    check(cells.length === 36, `九字重采样生成 36 个格子（四家族各 9 个，实际 ${cells.length}）`);
+    check(
+      Object.values(sweepContainers).every((container) => container.querySelectorAll('.sweep-cell').length === 9),
+      '四家族各有 9 个字重采样格',
+    );
+
+    const clickCell = document.querySelector('.sweep-cell[data-weight="900"]');
+    clickCell.click();
+    check(Number(range.value) === 900 && Number(number.value) === 900, '点击 900 采样格可切换上方字重');
+
+    const namedButtons = presetButtons.map((button) => `${button.dataset.weight}:${button.textContent.trim()}`).join(',');
+    check(
+      namedButtons === '100:Thin 100,200:ExtraLight 200,300:Light 300,400:Regular 400,500:Medium 500,600:SemiBold 600,700:Bold 700,800:ExtraBold 800,900:Black 900',
+      '九个命名实例按钮标签完整',
+    );
+
+    setWeight(originalWeight);
+    setSize(originalSize);
+    textInput.value = originalText;
+    syncText(originalText);
+
+    const passed = failures === 0;
+    testSummary.textContent = passed ? `全部通过（${results.children.length} 项）` : `${failures} 项失败`;
+    testSummary.className = passed ? 'ok' : 'bad';
+    window.__vfTestResult = {passed, failures, total: results.children.length};
+    return window.__vfTestResult;
+  }
+
+  document.getElementById('run-tests').addEventListener('click', runTests);
+
+  // Initial state
+  setWeight(400);
+  setSize(48);
+  syncText(defaultText);
+  textInput.value = defaultText.replaceAll('\\u0301', '\u0301').replaceAll('\\u0308', '\u0308');
+  syncText(textInput.value);
+  loadFonts();
+})();
+</script>
+</body>
+</html>
