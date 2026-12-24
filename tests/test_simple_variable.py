@@ -206,12 +206,51 @@ class SimpleVariableTests(unittest.TestCase):
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_bytes(b'previous font')
         with patch.object(simple, '_compile_variable', side_effect=RuntimeError('synthetic compile failure')):
-            self.assertFalse(simple.build_family(self.root, 'wenkai', verbose=False))
+            self.assertFalse(simple.build_family(self.root, 'wenkai', clean_work=True, verbose=False))
         self.assertEqual(output.read_bytes(), b'previous font')
+        self.assertTrue((self.root / 'sources/build-vf/simple/wenkai/LXGWWenKai-base-Regular.ufo').is_dir())
         report = json.loads((self.root / 'sources/build-vf/reports/simple-wenkai.json').read_text(encoding='utf-8'))
         self.assertFalse(report['passed'])
         self.assertEqual(report['error'], {'type': 'RuntimeError', 'message': 'synthetic compile failure'})
         self.assertNotIn('output', report)
+        self.assertNotIn('cleanup', report)
+
+    def test_clean_work_keeps_outputs_provenance_and_reports(self):
+        self.assertTrue(simple.build_family(self.root, 'wenkai', clean_work=True, verbose=False))
+        work = self.root / 'sources/build-vf/simple/wenkai'
+        for name in (
+            'LXGWWenKai-base-Regular.ufo',
+            'LXGWWenKai-Thin.ufo',
+            'LXGWWenKai-Black.ufo',
+            'wenkai.designspace',
+        ):
+            self.assertFalse((work / name).exists(), name)
+        self.assertTrue((work / 'provenance.json').is_file())
+        output = self.root / 'fonts/VF/WenKaiVF[wght].ttf'
+        self.assertTrue(output.is_file())
+        report = json.loads((self.root / 'sources/build-vf/reports/simple-wenkai.json').read_text(encoding='utf-8'))
+        provenance = json.loads((work / 'provenance.json').read_text(encoding='utf-8'))
+        self.assertTrue(report['passed'])
+        self.assertTrue(report['cleanup']['complete'])
+        self.assertEqual(report['cleanup']['errors'], [])
+        self.assertGreater(report['cleanup']['bytes_removed'], 0)
+        self.assertEqual(report['cleanup'], provenance['cleanup'])
+        self.assertEqual(report['output']['sha256'], simple.fingerprint(output))
+
+        self.assertTrue(simple.build_family(self.root, 'wenkai-mono', verbose=False))
+        mono_work = self.root / 'sources/build-vf/simple/wenkai-mono'
+        self.assertTrue((mono_work / 'LXGWWenKaiMono-Thin.ufo').is_dir())
+        cleanup = simple.clean_family_intermediates(self.root, 'wenkai-mono', verbose=False)
+        self.assertTrue(cleanup['complete'])
+        self.assertGreater(cleanup['files_removed'], 0)
+        self.assertFalse((mono_work / 'LXGWWenKaiMono-Thin.ufo').exists())
+        self.assertFalse((mono_work / 'wenkai-mono.designspace').exists())
+        self.assertTrue((mono_work / 'provenance.json').is_file())
+        mono_report = json.loads(
+            (self.root / 'sources/build-vf/reports/simple-wenkai-mono.json').read_text(encoding='utf-8')
+        )
+        self.assertEqual(mono_report['cleanup'], cleanup)
+        self.assertTrue((self.root / 'fonts/VF/WenKaiMonoVF[wght].ttf').is_file())
 
     def test_pinned_input_mismatch_fails_closed_before_compilation(self):
         output = self.root / 'fonts/VF/WenKaiVF[wght].ttf'

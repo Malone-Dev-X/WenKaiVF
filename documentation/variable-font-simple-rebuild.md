@@ -38,6 +38,8 @@
 - 主名称字段（family、subfamily、unique ID、full name、PostScript name、WWS/typographic family/subfamily）不含 OFL 保留名称 `霞鹜`、`霞鶩`、`落霞孤鹜`、`落霞孤鶩`、`LXGW`。
 - 校验全部通过后才原子替换正式 TTF 并复制全部 `licenses/*.txt` 到 `fonts/VF/licenses/`；失败保留机器报告且不替换已有输出。
 - 构建成功后将 provenance、机器报告写入被忽略的 `sources/build-vf/simple/{stem}/provenance.json` 与 `sources/build-vf/reports/simple-{stem}.json`。
+- 中间产物清理：默认保留 base/Thin/Black UFO 与 designspace（四家族 `du` 占用约 6.5 GiB）；`--clean-work` 在成功构建后仅删除该家族的这四个中间产物，`--clean-only` 清理指定家族已有中间产物而不重建。清理保留 `provenance.json`、报告与最终 TTF，并将删除路径、释放字节数和错误写入清理记录；失败构建不会触发清理。
+- 本文完成构建后已执行 `--clean-only` 清理四家族中间母版与 designspace：共释放 5,496.8 MiB 逻辑文件体积（`du` 占用约 6.5 GiB），四家族报告/ provenance 均记录 `complete=true`，最终四个 TTF 的 SHA-256 复核不变。
 
 ## 实测结果（2026-12-24）
 
@@ -85,6 +87,12 @@ python -m http.server 8080 --bind 127.0.0.1
 ```bash
 # 全量构建四个家族
 uv run --offline --no-project --python 3.12 --with-requirements requirements-vf.txt python sources/build_simple_variable.py
+
+# 构建后自动清理中间产物
+uv run --offline --no-project --python 3.12 --with-requirements requirements-vf.txt python sources/build_simple_variable.py --family wenkai --clean-work
+
+# 清理已有中间产物（不重新构建）
+uv run --offline --no-project --python 3.12 --with-requirements requirements-vf.txt python sources/build_simple_variable.py --clean-only
 
 # 单独构建 GB Mono
 uv run --offline --no-project --python 3.12 --with-requirements requirements-vf.txt python sources/build_simple_variable.py --family wenkai-mono-gb

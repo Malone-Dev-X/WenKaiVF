@@ -16,6 +16,7 @@ import os
 import plistlib
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -737,6 +738,77 @@ def _copy_licenses(root: Path, output_dir: Path) -> dict[str, str]:
     return entries
 
 
+def _intermediate_paths(root: Path, family_key: str) -> list[Path]:
+    spec = FAMILIES[family_key]
+    work = root / 'sources/build-vf/simple' / spec['stem']
+    return [
+        work / f'{spec["family"]}-base-Regular.ufo',
+        work / f'{spec["family"]}-Thin.ufo',
+        work / f'{spec["family"]}-Black.ufo',
+        work / f'{spec["stem"]}.designspace',
+    ]
+
+
+def _clean_intermediates(root: Path, family_key: str) -> dict[str, Any]:
+    removed: list[str] = []
+    errors: list[dict[str, str]] = []
+    files_removed = 0
+    bytes_removed = 0
+    for path in _intermediate_paths(root, family_key):
+        if not path.exists():
+            continue
+        try:
+            if path.is_dir():
+                files = [item for item in path.rglob('*') if item.is_file()]
+                size = sum(item.stat().st_size for item in files)
+                count = len(files)
+                shutil.rmtree(path)
+            else:
+                size = path.stat().st_size
+                count = 1
+                path.unlink()
+        except OSError as error:
+            errors.append(dict(path=path.relative_to(root).as_posix(), type=type(error).__name__, message=str(error)))
+            continue
+        removed.append(path.relative_to(root).as_posix())
+        files_removed += count
+        bytes_removed += size
+    return dict(
+        requested=True,
+        complete=not errors,
+        removed=removed,
+        files_removed=files_removed,
+        bytes_removed=bytes_removed,
+        errors=errors,
+    )
+
+
+def clean_family_intermediates(
+    root: Path = ROOT, family_key: str = 'wenkai', *, verbose: bool = True
+) -> dict[str, Any]:
+    """Remove generated master artifacts while keeping provenance and reports."""
+    config = _family(root, family_key)
+    cleanup = _clean_intermediates(root, family_key)
+    provenance_path = config['work'] / 'provenance.json'
+    if provenance_path.is_file():
+        provenance = json.loads(provenance_path.read_text(encoding='utf-8'))
+        provenance['cleanup'] = cleanup
+        _write_json(provenance_path, provenance)
+    if config['report'].is_file():
+        report = json.loads(config['report'].read_text(encoding='utf-8'))
+        report['cleanup'] = cleanup
+        _write_json(config['report'], report)
+    if verbose:
+        print(
+            f'Cleaned {config["family"]} intermediates: {len(cleanup["removed"])} paths, '
+            f'{cleanup["bytes_removed"] / 1048576:.1f} MiB freed',
+            flush=True,
+        )
+        for error in cleanup['errors']:
+            print(f'Cleanup error for {error["path"]}: {error["type"]}: {error["message"]}', flush=True)
+    return cleanup
+
+
 def _verify_pinned_inputs(root: Path) -> dict[str, Any]:
     metadata_path = root / 'sources/upstream-inputs.json'
     metadata = json.loads(metadata_path.read_text(encoding='utf-8'))
@@ -755,7 +827,9 @@ def _verify_pinned_inputs(root: Path) -> dict[str, Any]:
     return metadata
 
 
-def build_family(root: Path = ROOT, family_key: str = 'wenkai', *, verbose: bool = True) -> bool:
+def build_family(
+    root: Path = ROOT, family_key: str = 'wenkai', *, clean_work: bool = False, verbose: bool = True
+) -> bool:
     """Build and validate one family atomically; preserve failure reports."""
     config = _family(root, family_key)
     report: dict[str, Any] = dict(
@@ -880,6 +954,17 @@ def build_family(root: Path = ROOT, family_key: str = 'wenkai', *, verbose: bool
         report['passed'] = True
         if verbose:
             print(f'Built {output} ({output_size} bytes, sha256 {output_hash[:12]})', flush=True)
+        if clean_work:
+            cleanup = _clean_intermediates(root, family_key)
+            provenance['cleanup'] = cleanup
+            _write_json(work / 'provenance.json', provenance)
+            report['cleanup'] = cleanup
+            if verbose:
+                print(
+                    f'Cleaned {config["family"]} intermediates: {len(cleanup["removed"])} paths, '
+                    f'{cleanup["bytes_removed"] / 1048576:.1f} MiB freed',
+                    flush=True,
+                )
     except Exception as error:
         report['passed'] = False
         report['error'] = dict(type=type(error).__name__, message=str(error))
@@ -899,9 +984,23 @@ def main() -> int:
         choices=list(FAMILIES),
         help='Build only the selected family (repeatable; default builds all four)',
     )
+    cleanup = parser.add_mutually_exclusive_group()
+    cleanup.add_argument(
+        '--clean-work',
+        action='store_true',
+        help='Remove generated base/master UFOs and designspace after a successful build, keeping provenance and reports',
+    )
+    cleanup.add_argument(
+        '--clean-only',
+        action='store_true',
+        help='Remove generated intermediates for the selected families without rebuilding',
+    )
     args = parser.parse_args()
     families = args.family or list(FAMILIES)
-    results = [build_family(ROOT, family_key) for family_key in families]
+    if args.clean_only:
+        results = [clean_family_intermediates(ROOT, family_key) for family_key in families]
+        return 0 if all(item['complete'] for item in results) else 1
+    results = [build_family(ROOT, family_key, clean_work=args.clean_work) for family_key in families]
     return 0 if all(results) else 1
 
 

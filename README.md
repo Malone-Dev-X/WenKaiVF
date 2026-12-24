@@ -27,7 +27,9 @@
 uv run --offline --no-project --python 3.12 --with-requirements requirements-vf.txt python sources/build_simple_variable.py
 ```
 
-可用 `--family wenkai|wenkai-mono|wenkai-gb|wenkai-mono-gb`（可重复）只构建指定家族。构建成功前只写临时文件，完成全部校验后才原子替换 `fonts/VF/` 中的 TTF；失败会保留机器报告且不替换已有输出。生成字体、母版、机器报告与 provenance 位于被忽略的 `fonts/VF/` 和 `sources/build-vf/`。
+可用 `--family wenkai|wenkai-mono|wenkai-gb|wenkai-mono-gb`（可重复）只构建指定家族。构建成功前只写临时文件，完成全部校验后才原子替换 `fonts/VF/` 中的 TTF；失败会保留机器报告且不替换已有输出。
+
+默认保留生成的母版与 designspace 供审计（四家族约 6.5 GiB 磁盘占用）；成功构建后自动清理中间产物可加 `--clean-work`，清理已有中间产物（不重新构建）可加 `--clean-only`。两种清理都会保留 `provenance.json`、机器报告和最终输出，并在报告/provenance 中记录清理结果；`--clean-work` 在构建失败时不会清理中间产物。生成字体、母版、机器报告与 provenance 位于被忽略的 `fonts/VF/` 和 `sources/build-vf/`。
 
 回归测试：
 
