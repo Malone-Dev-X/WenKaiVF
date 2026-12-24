@@ -27,7 +27,7 @@ def _sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def make_font(path, style, width, glyphs):
+def make_font(path, style, width, glyphs, *, meta=False):
     font = Font()
     font.info.familyName = 'Original'
     font.info.styleName = style
@@ -37,9 +37,12 @@ def make_font(path, style, width, glyphs):
     font.info.versionMajor = 1
     font.info.versionMinor = 530
     font.lib['public.unicodeVariationSequences'] = {'FE00': {'0041': 'B'}}
+    if meta:
+        font.lib['public.openTypeMeta'] = {'dlng': ['Latn'], 'slng': ['Latn']}
     for name, codepoint in glyphs:
         glyph = font.newGlyph(name)
         glyph.width = width
+        glyph.height = 1000
         if codepoint is not None:
             glyph.unicodes = [codepoint]
         pen = glyph.getPen()
@@ -87,16 +90,31 @@ class SimpleVariableTests(unittest.TestCase):
                 [(name, None if name == '.notdef' else ord(name)) for name in names],
             )
             zip_ufo(ufo, folder / 'Regular.ufoz')
-            (folder / 'features.fea').write_text('# proportional fixture\n', encoding='utf-8')
-            (folder / 'features_mono.fea').write_text('# mono fixture\n', encoding='utf-8')
+            feature_text = (
+                'languagesystem DFLT dflt;\n'
+                'languagesystem latn dflt;\n'
+                'feature salt { sub A by B; } salt;\n'
+                'feature kern { pos A B -20; } kern;\n'
+            )
+            (folder / 'features.fea').write_text(feature_text, encoding='utf-8')
+            (folder / 'features_mono.fea').write_text(feature_text, encoding='utf-8')
 
         fulldiff = self.root / 'fulldiff.ufo'
-        make_font(fulldiff, 'Regular', 900, [('.notdef', None), ('A', ord('A')), ('B', ord('B'))])
+        make_font(
+            fulldiff,
+            'Regular',
+            900,
+            [('.notdef', None), ('A', ord('A')), ('B', ord('B')), ('extra', 0x20000)],
+        )
         zip_ufo(fulldiff, shared / 'fulldiff' / 'Regular.ufoz')
 
         (shared / 'monolgc').mkdir(parents=True)
         make_font(
-            shared / 'monolgc' / 'Regular.ufo', 'Regular', 50, [('.notdef', None), ('A', ord('A')), ('M', ord('M'))]
+            shared / 'monolgc' / 'Regular.ufo',
+            'Regular',
+            50,
+            [('.notdef', None), ('A', ord('A')), ('M', ord('M'))],
+            meta=True,
         )
 
         info = {
@@ -108,6 +126,21 @@ class SimpleVariableTests(unittest.TestCase):
             'versionMajor': 1,
             'versionMinor': 530,
             'openTypeOS2WeightClass': 400,
+            'copyright': 'Fixture copyright LXGW',
+            'openTypeNameLicense': 'Fixture SIL Open Font License',
+            'openTypeNameLicenseURL': 'https://example.invalid/OFL',
+            'openTypeNameDesigner': 'Fixture Designer',
+            'openTypeNameManufacturer': 'Fixture Manufacturer',
+            'openTypeVheaVertTypoAscender': 500,
+            'openTypeVheaVertTypoDescender': -500,
+            'openTypeVheaVertTypoLineGap': 0,
+            'openTypeHheaAscender': 800,
+            'openTypeHheaDescender': -200,
+            'openTypeHheaLineGap': 0,
+            'openTypeOS2TypoAscender': 800,
+            'openTypeOS2TypoDescender': -200,
+            'openTypeOS2TypoLineGap': 0,
+            'openTypeGaspRangeRecords': [{'rangeGaspBehavior': [0, 1, 2, 3], 'rangeMaxPPEM': 65535}],
             'openTypeNameRecords': [
                 {'nameID': 1, 'platformID': 3, 'encodingID': 1, 'languageID': 1033, 'string': '霞鹜文楷'}
             ],
@@ -151,10 +184,10 @@ class SimpleVariableTests(unittest.TestCase):
 
     def test_single_base_builds_all_families_with_nine_named_instances(self):
         expected_glyphs = {
-            'wenkai': {'.notdef', 'A', 'B'},
-            'wenkai-mono': {'.notdef', 'A', 'M', 'B'},
-            'wenkai-gb': {'.notdef', 'A', 'B', 'C'},
-            'wenkai-mono-gb': {'.notdef', 'A', 'M', 'B', 'C'},
+            'wenkai': {'.notdef', 'A', 'B', 'extra'},
+            'wenkai-mono': {'.notdef', 'A', 'M', 'B', 'extra'},
+            'wenkai-gb': {'.notdef', 'A', 'B', 'C', 'extra'},
+            'wenkai-mono-gb': {'.notdef', 'A', 'M', 'B', 'C', 'extra'},
         }
         expected_instances = {style: float(weight) for weight, style in simple.NAMED_INSTANCES}
         self.assertEqual(len(expected_instances), 9)
@@ -170,6 +203,17 @@ class SimpleVariableTests(unittest.TestCase):
                     report['checks']['uvs'],
                     {'selectors': 1, 'mappings': 1, 'default_mappings': 0, 'nondefault_mappings': 1},
                 )
+                self.assertEqual(report['checks']['required_tables']['missing'], [])
+                self.assertGreaterEqual(report['checks']['cmap']['format4_tables'], 1)
+                self.assertGreaterEqual(report['checks']['cmap']['format12_tables'], 1)
+                self.assertEqual(report['checks']['cmap']['format14_tables'], 1)
+                self.assertEqual(report['checks']['layout']['expected_scripts'], ['DFLT', 'latn'])
+                self.assertEqual(report['checks']['layout']['expected_features'], ['kern', 'salt'])
+                self.assertEqual(report['checks']['layout']['unexpected_features'], [])
+                self.assertEqual(report['checks']['meta'], {'dlng': 'Latn', 'slng': 'Latn'} if config['mono'] else {})
+                self.assertEqual(report['checks']['vertical']['vmtx_mismatches'], 0)
+                self.assertEqual(report['checks']['vertical']['vmtx_entries'], len(expected_glyphs[family_key]))
+                self.assertEqual(report['checks']['stat']['axes'], ['wght'])
                 output = self.root / report['output']['path']
                 self.assertTrue(output.is_file())
                 self.assertEqual(report['output']['sha256'], simple.fingerprint(output))
@@ -256,7 +300,7 @@ class SimpleVariableTests(unittest.TestCase):
                 },
             )
             with instantiateVariableFont(font, {'wght': 400}) as instance:
-                self.assertEqual(set(instance.getGlyphSet().keys()), {'.notdef', 'A', 'B'})
+                self.assertEqual(set(instance.getGlyphSet().keys()), {'.notdef', 'A', 'B', 'extra'})
 
     @unittest.skipUnless(importlib.util.find_spec('fontmake'), 'fontmake optional extra not installed')
     def test_fontmake_fallback_when_optional_extra_installed(self):

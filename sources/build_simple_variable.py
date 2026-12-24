@@ -71,6 +71,28 @@ SAMPLE_CODEPOINTS = (
 FONTINFO_NAME_IDS = {1, 2, 3, 4, 6, 16, 17, 18, 21, 22, 25}
 RESERVED_FONT_NAMES = ('霞鹜', '霞鶩', '落霞孤鹜', '落霞孤鶩', 'LXGW')
 PRIMARY_NAME_IDS = {1, 2, 3, 4, 6, 16, 17, 18, 21, 22, 25}
+REQUIRED_TABLES = (
+    'GSUB',
+    'GPOS',
+    'HVAR',
+    'OS/2',
+    'STAT',
+    'VVAR',
+    'cmap',
+    'fvar',
+    'gasp',
+    'glyf',
+    'gvar',
+    'head',
+    'hhea',
+    'hmtx',
+    'loca',
+    'maxp',
+    'name',
+    'post',
+    'vhea',
+    'vmtx',
+)
 COMPILE_FLAGS = ('--keep-overlaps', '--keep-direction', '--check-compatibility', '--no-production-names')
 FONTC_FLAGS = ('--keep-direction', '--no-production-names')
 COMPILERS = ('fontmake', 'fontc')
@@ -407,6 +429,7 @@ def _collect_base_metrics(base_path: Path) -> dict[str, Any]:
         signatures = {}
         areas = {}
         widths = {}
+        heights = {}
         unicode_map: dict[int, str] = {}
         ambiguous = []
         empty = set()
@@ -422,6 +445,7 @@ def _collect_base_metrics(base_path: Path) -> dict[str, Any]:
             if default_orientation is None and abs(areas[name]) > 1e-6:
                 default_orientation = 1 if areas[name] < 0 else -1
             widths[name] = glyph.width
+            heights[name] = float(glyph.height or 0)
             if not glyph.contours and not glyph.components:
                 empty.add(name)
             contours += len(glyph.contours)
@@ -452,14 +476,48 @@ def _collect_base_metrics(base_path: Path) -> dict[str, Any]:
                 if key in uvs:
                     raise ValueError(f'Duplicate UVS mapping for selector {selector_hex}, codepoint {code_hex}.')
                 uvs[key] = str(glyph_name)
+        raw_meta = font.lib.get('public.openTypeMeta', {})
+        if not isinstance(raw_meta, dict):
+            raise ValueError('Base public.openTypeMeta must be a mapping.')
+        meta: dict[str, str] = {}
+        for key, value in raw_meta.items():
+            if isinstance(value, (list, tuple)):
+                if len(value) != 1:
+                    raise ValueError(f'Base public.openTypeMeta[{key}] must contain one value.')
+                meta[str(key)] = str(value[0])
+            else:
+                meta[str(key)] = str(value)
+        info = font.info
+        vertical: dict[str, int] = {}
+        for output_key, field in (
+            ('vhea_ascent', 'openTypeVheaVertTypoAscender'),
+            ('vhea_descent', 'openTypeVheaVertTypoDescender'),
+            ('vhea_line_gap', 'openTypeVheaVertTypoLineGap'),
+            ('hhea_ascent', 'openTypeHheaAscender'),
+            ('hhea_descent', 'openTypeHheaDescender'),
+            ('hhea_line_gap', 'openTypeHheaLineGap'),
+            ('typo_ascent', 'openTypeOS2TypoAscender'),
+            ('typo_descent', 'openTypeOS2TypoDescender'),
+            ('typo_line_gap', 'openTypeOS2TypoLineGap'),
+        ):
+            value = getattr(info, field, None)
+            if value is not None:
+                vertical[output_key] = int(value)
+        features_text = (base_path / 'features.fea').read_text(encoding='utf-8')
+        active_features = re.sub(r'#[^\n]*', '', features_text)
+        scripts = set(re.findall(r'\blanguagesystem\s+([A-Za-z0-9_.]+)\s+', active_features))
         return dict(
             glyph_names=names,
             glyph_set=set(names),
             signatures=signatures,
             areas=areas,
             widths=widths,
+            heights=heights,
             unicode_map=unicode_map,
             uvs=uvs,
+            meta=meta,
+            vertical=vertical,
+            scripts=scripts,
             empty=empty,
             contours=contours,
             points=points,
@@ -468,7 +526,7 @@ def _collect_base_metrics(base_path: Path) -> dict[str, Any]:
             default_orientation=default_orientation or 1,
             samples=samples,
             unitsPerEm=font.info.unitsPerEm,
-            features=(base_path / 'features.fea').read_text(encoding='utf-8'),
+            features=features_text,
         )
 
 
@@ -627,6 +685,18 @@ def _check_widths_and_cmap(instance: Any, base_metrics: dict[str, Any], label: s
                 errors.append(f'{label}: hmtx width mismatch for {name}')
     if mismatched:
         errors.append(f'{label}: {mismatched} hmtx width mismatches')
+    vmtx = instance['vmtx'] if 'vmtx' in instance else None
+    if vmtx is None:
+        errors.append(f'{label}: vmtx table missing')
+    else:
+        v_mismatched = 0
+        for name, height in base_metrics['heights'].items():
+            if name not in vmtx.metrics or vmtx[name][0] != round(height):
+                v_mismatched += 1
+                if v_mismatched <= 5:
+                    errors.append(f'{label}: vmtx height mismatch for {name}')
+        if v_mismatched > 5:
+            errors.append(f'{label}: {v_mismatched} vmtx height mismatches')
     if instance['head'].unitsPerEm != base_metrics['unitsPerEm']:
         errors.append(f'{label}: unitsPerEm mismatch')
     glyf = instance['glyf']
@@ -635,6 +705,38 @@ def _check_widths_and_cmap(instance: Any, base_metrics: dict[str, Any], label: s
         if glyph.numberOfContours != 0:
             errors.append(f'{label}: legal blank {name} gained contours')
             break
+
+
+def _check_cmap_subtables(font: Any, base_metrics: dict[str, Any], errors: list[str]) -> dict[str, int]:
+    expected = base_metrics['unicode_map']
+    bmp_expected = {code: name for code, name in expected.items() if code <= 0xFFFF}
+    format4 = []
+    format12 = []
+    format14 = []
+    for table in font['cmap'].tables:
+        if table.format == 4:
+            format4.append(table)
+            if table.cmap != bmp_expected:
+                errors.append(f'cmap format 4 subtable differs from expected BMP map ({len(table.cmap)} entries)')
+        elif table.format == 12:
+            format12.append(table)
+            if table.cmap != expected:
+                errors.append(f'cmap format 12 subtable differs from base map ({len(table.cmap)} entries)')
+        elif table.format == 14:
+            format14.append(table)
+    if not format4:
+        errors.append('compiled font lacks cmap format 4 subtable')
+    if not format12:
+        errors.append('compiled font lacks cmap format 12 subtable')
+    if base_metrics.get('uvs') and not format14:
+        errors.append('compiled font lacks cmap format 14 UVS subtable')
+    return dict(
+        format4_tables=len(format4),
+        format12_tables=len(format12),
+        format14_tables=len(format14),
+        bmp_entries=len(bmp_expected),
+        unicode_entries=len(expected),
+    )
 
 
 def _check_uvs(font: Any, base_metrics: dict[str, Any], errors: list[str]) -> dict[str, int]:
@@ -659,19 +761,158 @@ def _check_uvs(font: Any, base_metrics: dict[str, Any], errors: list[str]) -> di
     )
 
 
-def _check_features(instance: Any, base_metrics: dict[str, Any], errors: list[str]) -> None:
+def _check_layout(font: Any, base_metrics: dict[str, Any], errors: list[str]) -> dict[str, Any]:
     active_features = re.sub(r'#[^\n]*', '', base_metrics['features'])
     expected_tags = set(re.findall(r'\bfeature\s+([A-Za-z0-9_.]+)\s*\{', active_features))
-    actual_tags = set()
+    expected_scripts = set(base_metrics.get('scripts', set()))
+    actual_tags: set[str] = set()
+    summary: dict[str, Any] = {}
     for table_tag in ('GSUB', 'GPOS'):
-        if table_tag in instance:
-            table = instance[table_tag].table
-            if getattr(table, 'FeatureList', None) is not None:
-                for record in table.FeatureList.FeatureRecord:
-                    actual_tags.add(record.FeatureTag)
-    missing = sorted(expected_tags - actual_tags)
-    if missing:
-        errors.append(f'compiled layout features missing from GSUB/GPOS: {missing}')
+        if table_tag not in font:
+            if expected_tags:
+                errors.append(f'compiled font lacks {table_tag} table')
+            continue
+        table = font[table_tag].table
+        feature_records = getattr(getattr(table, 'FeatureList', None), 'FeatureRecord', None) or []
+        feature_tags = [record.FeatureTag for record in feature_records]
+        actual_tags.update(feature_tags)
+        lookup_list = getattr(getattr(table, 'LookupList', None), 'Lookup', None) or []
+        for record in feature_records:
+            lookup_indices = getattr(record.Feature, 'LookupListIndex', None) or []
+            if not lookup_indices:
+                errors.append(f'{table_tag} feature {record.FeatureTag} has no lookups')
+            for lookup_index in lookup_indices:
+                if lookup_index < 0 or lookup_index >= len(lookup_list):
+                    errors.append(f'{table_tag} feature {record.FeatureTag} references invalid lookup {lookup_index}')
+        for lookup_index, lookup in enumerate(lookup_list):
+            if not getattr(lookup, 'SubTable', None):
+                errors.append(f'{table_tag} lookup {lookup_index} has no subtables')
+        script_records = getattr(getattr(table, 'ScriptList', None), 'ScriptRecord', None) or []
+        script_tags = {record.ScriptTag for record in script_records}
+        missing_scripts = sorted(expected_scripts - script_tags)
+        if missing_scripts:
+            errors.append(f'{table_tag} missing scripts: {missing_scripts}')
+        accessible_tags: set[str] = set()
+        for script_record in script_records:
+            script = script_record.Script
+            lang_systems = []
+            if getattr(script, 'DefaultLangSys', None) is not None:
+                lang_systems.append(script.DefaultLangSys)
+            for lang_record in getattr(script, 'LangSysRecord', None) or []:
+                lang_systems.append(lang_record.LangSys)
+            for lang_system in lang_systems:
+                for feature_index in getattr(lang_system, 'FeatureIndex', None) or []:
+                    if feature_index < 0 or feature_index >= len(feature_records):
+                        errors.append(
+                            f'{table_tag} script {script_record.ScriptTag} references invalid feature {feature_index}'
+                        )
+                    else:
+                        accessible_tags.add(feature_records[feature_index].FeatureTag)
+        unattached = sorted(set(feature_tags) - accessible_tags)
+        if unattached:
+            errors.append(f'{table_tag} features not reachable from any script: {unattached}')
+        summary[table_tag] = dict(
+            scripts=sorted(script_tags),
+            features=sorted(feature_tags),
+            lookup_count=len(lookup_list),
+            lookup_types=sorted({lookup.LookupType for lookup in lookup_list}),
+        )
+    missing_tags = sorted(expected_tags - actual_tags)
+    if missing_tags:
+        errors.append(f'compiled layout features missing from GSUB/GPOS: {missing_tags}')
+    summary['expected_scripts'] = sorted(expected_scripts)
+    summary['expected_features'] = sorted(expected_tags)
+    summary['unexpected_features'] = sorted(actual_tags - expected_tags)
+    return summary
+
+
+def _check_meta(font: Any, base_metrics: dict[str, Any], errors: list[str]) -> dict[str, str]:
+    expected = base_metrics.get('meta', {})
+    actual: dict[str, str] = {}
+    if 'meta' in font:
+        for key, value in font['meta'].data.items():
+            if isinstance(value, bytes):
+                actual[str(key)] = value.decode('utf-8')
+            else:
+                actual[str(key)] = str(value)
+    if actual != expected:
+        errors.append(f'meta table differs from base: expected {expected}, got {actual}')
+    return actual
+
+
+def _check_vertical(font: Any, base_metrics: dict[str, Any], errors: list[str]) -> dict[str, Any]:
+    summary: dict[str, Any] = {}
+    expected = base_metrics.get('vertical', {})
+    vhea_values: dict[str, int] = {}
+    if 'vhea' in font:
+        vhea = font['vhea']
+        vhea_values = dict(vhea_ascent=vhea.ascent, vhea_descent=vhea.descent, vhea_line_gap=vhea.lineGap)
+        for key, value in vhea_values.items():
+            if key in expected and expected[key] != value:
+                errors.append(f'{key} mismatch: expected {expected[key]}, got {value}')
+    else:
+        errors.append('compiled font lacks vhea table')
+    summary['vhea'] = vhea_values
+    hhea_values: dict[str, int] = {}
+    if 'hhea' in font:
+        hhea = font['hhea']
+        hhea_values = dict(hhea_ascent=hhea.ascent, hhea_descent=hhea.descent, hhea_line_gap=hhea.lineGap)
+        for key, value in hhea_values.items():
+            if key in expected and expected[key] != value:
+                errors.append(f'{key} mismatch: expected {expected[key]}, got {value}')
+    summary['hhea'] = hhea_values
+    if 'OS/2' in font:
+        os2 = font['OS/2']
+        typo_values = dict(
+            typo_ascent=os2.sTypoAscender, typo_descent=os2.sTypoDescender, typo_line_gap=os2.sTypoLineGap
+        )
+        for key, value in typo_values.items():
+            if key in expected and expected[key] != value:
+                errors.append(f'{key} mismatch: expected {expected[key]}, got {value}')
+        summary['typo'] = typo_values
+        if os2.usWeightClass != AXIS_DEFAULT:
+            errors.append(f'default OS/2 weight class mismatch: {os2.usWeightClass}')
+    vmtx = font['vmtx'] if 'vmtx' in font else None
+    if vmtx is None:
+        errors.append('compiled font lacks vmtx table')
+    else:
+        if set(vmtx.metrics) != base_metrics['glyph_set']:
+            errors.append('vmtx glyph coverage differs from base')
+        mismatched = 0
+        for name, height in base_metrics['heights'].items():
+            if name not in vmtx.metrics or vmtx[name][0] != round(height):
+                mismatched += 1
+                if mismatched <= 5:
+                    errors.append(f'vmtx advance mismatch for {name}')
+        if mismatched > 5:
+            errors.append(f'{mismatched} vmtx advance mismatches')
+        summary['vmtx_entries'] = len(vmtx.metrics)
+        summary['vmtx_mismatches'] = mismatched
+    return summary
+
+
+def _check_stat(font: Any, errors: list[str]) -> dict[str, Any]:
+    if 'STAT' not in font:
+        errors.append('compiled font lacks STAT table')
+        return {}
+    stat = font['STAT'].table
+    design_axes = getattr(getattr(stat, 'DesignAxisRecord', None), 'Axis', None) or []
+    axis_tags = [axis.AxisTag for axis in design_axes]
+    fvar_tags = [axis.axisTag for axis in font['fvar'].axes]
+    if axis_tags != fvar_tags:
+        errors.append(f'STAT axis tags {axis_tags} differ from fvar axes {fvar_tags}')
+    name_table = font['name']
+    for axis in design_axes:
+        if not name_table.getDebugName(axis.AxisNameID):
+            errors.append(f'STAT axis nameID {axis.AxisNameID} does not resolve')
+    count = getattr(stat, 'AxisValueCount', 0)
+    values = getattr(getattr(stat, 'AxisValueArray', None), 'AxisValue', None) or []
+    if len(values) != count:
+        errors.append(f'STAT AxisValue count mismatch: header {count}, records {len(values)}')
+    fallback_id = getattr(stat, 'ElidedFallbackNameID', None)
+    if fallback_id and not name_table.getDebugName(fallback_id):
+        errors.append(f'STAT ElidedFallbackNameID {fallback_id} does not resolve')
+    return dict(version=f'{stat.Version:#010x}', axes=axis_tags, axis_values=count)
 
 
 def _validate_compiled(compiled: Path, base_metrics: dict[str, Any], report: dict[str, Any]) -> dict[str, Any]:
@@ -683,6 +924,12 @@ def _validate_compiled(compiled: Path, base_metrics: dict[str, Any], report: dic
         if axes != {'wght': (AXIS_MIN, AXIS_DEFAULT, AXIS_MAX)}:
             errors.append(f'unexpected axes: {axes}')
         name_table = variable['name']
+        axis_names = {}
+        for axis in variable['fvar'].axes:
+            axis_names[axis.axisTag] = name_table.getDebugName(axis.axisNameID)
+            if not axis_names[axis.axisTag]:
+                errors.append(f'axis nameID {axis.axisNameID} does not resolve')
+        checks['axis_names'] = axis_names
         primary_names = {}
         restricted_names = []
         for record in name_table.names:
@@ -695,6 +942,10 @@ def _validate_compiled(compiled: Path, base_metrics: dict[str, Any], report: dic
         checks['primary_names'] = primary_names
         if restricted_names:
             errors.append(f'reserved font name used in primary names: {sorted(set(restricted_names))}')
+        record_ids = {record.nameID for record in name_table.names}
+        missing_name_ids = [name_id for name_id in (0, 13, 14) if name_id not in record_ids]
+        if missing_name_ids:
+            errors.append(f'missing required attribution name IDs: {missing_name_ids}')
         actual_instances = {}
         for instance in variable['fvar'].instances:
             style_name = name_table.getDebugName(instance.subfamilyNameID)
@@ -707,9 +958,19 @@ def _validate_compiled(compiled: Path, base_metrics: dict[str, Any], report: dic
         for style in actual_instances:
             if style not in expected_instances:
                 errors.append(f'unexpected named instance {style}')
+        missing_tables = [tag for tag in REQUIRED_TABLES if tag not in variable]
+        checks['required_tables'] = dict(total=len(REQUIRED_TABLES), missing=missing_tables)
+        if missing_tables:
+            errors.append(f'compiled font lacks required tables: {missing_tables}')
         if 'cmap' not in variable:
             errors.append('compiled font lacks cmap')
-        checks['uvs'] = _check_uvs(variable, base_metrics, errors)
+        else:
+            checks['cmap'] = _check_cmap_subtables(variable, base_metrics, errors)
+            checks['uvs'] = _check_uvs(variable, base_metrics, errors)
+        checks['layout'] = _check_layout(variable, base_metrics, errors)
+        checks['meta'] = _check_meta(variable, base_metrics, errors)
+        checks['vertical'] = _check_vertical(variable, base_metrics, errors)
+        checks['stat'] = _check_stat(variable, errors)
         checks['tables'] = sorted(variable.keys())
         areas_by_weight: dict[int, dict[str, float]] = {}
         endpoint_area_checks = {100, 400, 900}
@@ -718,8 +979,6 @@ def _validate_compiled(compiled: Path, base_metrics: dict[str, Any], report: dic
             with instantiateVariableFont(variable, {'wght': weight}) as instance:
                 label = f'wght {weight}'
                 _check_widths_and_cmap(instance, base_metrics, label, errors)
-                if weight == AXIS_DEFAULT:
-                    _check_features(instance, base_metrics, errors)
                 glyph_set = instance.getGlyphSet()
                 sample_areas = {}
                 for code, name in sample_names:
