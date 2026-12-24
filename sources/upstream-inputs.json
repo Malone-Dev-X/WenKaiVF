@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "shared": {
+    "url": "https://github.com/lxgw/LxgwWenKai-shared.git",
+    "commit": "7ec49cd9538e205f1f849c9eb747dea8c97ded9f",
+    "files": {
+      "licenses/OFL-shared.txt": "165e72cb0bf82f3a4a973359626d0a2e29a462a5247405a055e913b6d47096bb"
+    }
+  },
+  "sources": {
+    "wenkai": {
+      "url": "https://github.com/lxgw/LxgwWenKai",
+      "commit": "f7d619550cd46ba4bc4c8bdd69bd417cf740bd72",
+      "files": {
+        "sources/fontinfo/LXGWWenKai-Light.plist": "feaf3db341e62487a82e75ca770b22a85947a708682c8af254f452e10c3e39d3",
+        "sources/fontinfo/LXGWWenKai-Regular.plist": "45af3945d17035e80f2a6104e2f58a520d346a2638ea3f81fb4b94acb5119b6d",
+        "sources/fontinfo/LXGWWenKai-Medium.plist": "85bd9df43b0e9ae857816babc8e7b52a4382d429932d1dde41e6992087da052e",
+        "sources/fontinfo/LXGWWenKaiMono-Light.plist": "bc3a2fd6d5264a57265b870b64a9c6ff18d9298c5e062a479d9948c56679347e",
+        "sources/fontinfo/LXGWWenKaiMono-Regular.plist": "eac854df7d6ce5ff892f87c4454d0027464226c539661071d2aa2ac305c63e36",
+        "sources/fontinfo/LXGWWenKaiMono-Medium.plist": "b27be61712f6191a474288dbf1936cdf63698ac524188e5f7c19d368b40cc960",
+        "licenses/OFL-WenKai.txt": "1a25e35da1031c6c3436fde545bb9cb5aca954e9873afe510c834b8b79bd21a0"
+      }
+    },
+    "wenkai-gb": {
+      "url": "https://github.com/lxgw/LxgwWenkaiGB",
+      "commit": "cdc2da2587f4ae2a82dd321f4cb9072574021b32",
+      "files": {
+        "sources/fontinfo/LXGWWenKaiGB-Light.plist": "0d63393eec8f072398092e1a4c05c5043343007c94194f6006b97f2ec0a5e1f7",
+        "sources/fontinfo/LXGWWenKaiGB-Regular.plist": "55ac6fbae8f81d0d509b46e86b8ffbbaddff68e6e8f775fc3ed3a1abf0f18ef0",
+        "sources/fontinfo/LXGWWenKaiGB-Medium.plist": "e5ccbdfed38b70d708740ea8da70fe14af891fc8167665dd5110bf0f5f1659c8",
+        "sources/fontinfo/LXGWWenKaiMonoGB-Light.plist": "ad7ca706cd16dee000537cf63ef9a01d628796ea7c14b7830f5515fe41a4dee0",
+        "sources/fontinfo/LXGWWenKaiMonoGB-Regular.plist": "9b5defd2bc3309ad8c97033e293d1786211fb555ace3bcd5a24b323f0a6a15c2",
+        "sources/fontinfo/LXGWWenKaiMonoGB-Medium.plist": "b1ecb0cd566b389359113c95529e94383271878bbd6fdfc43ea363afa062f9cd",
+        "licenses/OFL-WenKaiGB.txt": "a8aa32c38a3402ba4e40fb6d39c913300dd4a0336290dce5c14e3a2f9308d092"
+      }
+    }
+  }
+}
