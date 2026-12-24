@@ -24,7 +24,7 @@
 - Thin 100 对每个非组件字形执行逐字形安全限幅：以基础有向面积的 20% 为下限二分偏移，避免极细符号和中宫塌陷或反向。
 - Black 900 对每个非组件字形执行稀疏度/字腔限幅：按轮廓数量限制名义偏移为 `min(30, 8 + 108 / 轮廓数)`，并二分保证每个字腔保留至少 20% 基础面积，避免密集字形笔画粘连。实际逐字偏移保存在机器报告与 provenance。
 - 基础 UFO 清理 Glyphs 导出的 `com.github.googlei18n.ufo2ft.*` / `com.schriftgestaltung.*` 元数据，并写入 `com.github.googlei18n.cu2qu.curve_type = quadratic`，避免 Mono 预处理时重写轮廓。
-- 每个家族生成 Thin / Regular / Black 三个兼容母版与 designspace，使用 `fontmake -o variable --keep-overlaps --keep-direction --check-compatibility --no-production-names`，由 fontmake 默认优化 `gvar`。
+- 每个家族生成 Thin / Regular / Black 三个兼容母版与 designspace。默认使用 `fontmake -o variable --keep-overlaps --keep-direction --check-compatibility --no-production-names`（默认优化 `gvar`）；也可用 `--compiler fontc` 调用 Rust 编译器 `fontc 2.0.1`（`--keep-direction`，输出 TrueType 可变 TTF），两种编译器都必须通过同一套完整输出校验，并在机器报告/provenance 中记录实际编译器、命令与工具版本。
 - 构建前校验 `sources/upstream-inputs.json` 中固定输入的 SHA-256，以及 `sources/shared` 当前提交与固定提交一致；准备、生成、编译、验证各阶段前后重新核对基础输入哈希，防止输入变化。
 
 ## 校验范围
@@ -85,18 +85,24 @@ python -m http.server 8080 --bind 127.0.0.1
 ## 复现命令
 
 ```bash
+# 首次同步依赖（离线缓存环境可加 --offline）
+uv sync
+
 # 全量构建四个家族
-uv run --offline --no-project --python 3.12 --with-requirements requirements-vf.txt python sources/build_simple_variable.py
+uv run python sources/build_simple_variable.py
+
+# 使用 Rust fontc 编译器构建（默认仍是 fontmake）
+uv run python sources/build_simple_variable.py --compiler fontc --clean-work
 
 # 构建后自动清理中间产物
-uv run --offline --no-project --python 3.12 --with-requirements requirements-vf.txt python sources/build_simple_variable.py --family wenkai --clean-work
+uv run python sources/build_simple_variable.py --family wenkai --clean-work
 
 # 清理已有中间产物（不重新构建）
-uv run --offline --no-project --python 3.12 --with-requirements requirements-vf.txt python sources/build_simple_variable.py --clean-only
+uv run python sources/build_simple_variable.py --clean-only
 
 # 单独构建 GB Mono
-uv run --offline --no-project --python 3.12 --with-requirements requirements-vf.txt python sources/build_simple_variable.py --family wenkai-mono-gb
+uv run python sources/build_simple_variable.py --family wenkai-mono-gb
 
 # 回归测试
-uv run --offline --no-project --python 3.12 --with-requirements requirements-vf.txt python -m unittest discover -s tests -v
+uv run python -m unittest discover -s tests -v
 ```

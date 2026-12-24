@@ -215,6 +215,41 @@ class SimpleVariableTests(unittest.TestCase):
         self.assertNotIn('output', report)
         self.assertNotIn('cleanup', report)
 
+    def test_fontc_backend_builds_fixture_with_nine_named_instances(self):
+        self.assertTrue(simple.build_family(self.root, 'wenkai', compiler='fontc', verbose=False))
+        report = json.loads((self.root / 'sources/build-vf/reports/simple-wenkai.json').read_text(encoding='utf-8'))
+        provenance = json.loads(
+            (self.root / 'sources/build-vf/simple/wenkai/provenance.json').read_text(encoding='utf-8')
+        )
+        self.assertTrue(report['passed'], report)
+        self.assertEqual(report['compiler'], 'fontc')
+        self.assertEqual(provenance['compiler'], 'fontc')
+        self.assertIn('fontc', provenance['tool_versions'])
+        self.assertIn('--keep-direction', report['compile_command'])
+        self.assertTrue(Path(report['compile_command'][0]).name.lower().startswith('fontc'))
+        output = self.root / report['output']['path']
+        with TTFont(output) as font:
+            names = font['name']
+            instances = {
+                names.getDebugName(item.subfamilyNameID): item.coordinates['wght'] for item in font['fvar'].instances
+            }
+            self.assertEqual(
+                instances,
+                {
+                    'Thin': 100.0,
+                    'ExtraLight': 200.0,
+                    'Light': 300.0,
+                    'Regular': 400.0,
+                    'Medium': 500.0,
+                    'SemiBold': 600.0,
+                    'Bold': 700.0,
+                    'ExtraBold': 800.0,
+                    'Black': 900.0,
+                },
+            )
+            with instantiateVariableFont(font, {'wght': 400}) as instance:
+                self.assertEqual(set(instance.getGlyphSet().keys()), {'.notdef', 'A', 'B'})
+
     def test_clean_work_keeps_outputs_provenance_and_reports(self):
         self.assertTrue(simple.build_family(self.root, 'wenkai', clean_work=True, verbose=False))
         work = self.root / 'sources/build-vf/simple/wenkai'

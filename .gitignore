@@ -1,6 +1,6 @@
 sources/build-vf
 fonts/VF
-.venv-vf
+.venv/
 __pycache__/
 *.pyc
 *.backup

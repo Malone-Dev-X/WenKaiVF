@@ -1,0 +1,17 @@
+[project]
+name = "wenkai-vf"
+version = "0.1.0"
+description = "Build simplified single-base variable WenKai and WenKai GB fonts"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fontmake==3.12.2",
+    "fontc==2.0.1",
+    "fonttools[interpolatable]==4.69.1",
+    "ufomerge==1.9.8",
+    "skia-pathops==0.9.2",
+    "pyclipper==1.4.0",
+    "ijson==3.6.0",
+]
+
+[tool.uv]
+package = false

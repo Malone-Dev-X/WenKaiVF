@@ -2,8 +2,8 @@
 
 Builds WenKai, WenKai Mono, WenKai GB, and WenKai Mono GB from their fixed
 Regular 400 source snapshots. Thin 100 and Black 900 are deterministic outline
-offsets from that single base; fontmake interpolates the wght axis 100-900 with
-nine named instances per family.
+offsets from that single base; the selected compiler interpolates the wght axis
+100-900 with nine named instances per family.
 """
 
 from __future__ import annotations
@@ -72,6 +72,8 @@ FONTINFO_NAME_IDS = {1, 2, 3, 4, 6, 16, 17, 18, 21, 22, 25}
 RESERVED_FONT_NAMES = ('霞鹜', '霞鶩', '落霞孤鹜', '落霞孤鶩', 'LXGW')
 PRIMARY_NAME_IDS = {1, 2, 3, 4, 6, 16, 17, 18, 21, 22, 25}
 COMPILE_FLAGS = ('--keep-overlaps', '--keep-direction', '--check-compatibility', '--no-production-names')
+FONTC_FLAGS = ('--keep-direction',)
+COMPILERS = ('fontmake', 'fontc')
 FAMILIES: dict[str, dict[str, Any]] = {
     'wenkai': dict(
         family='LXGWWenKai',
@@ -214,9 +216,10 @@ def _prepare_base(root: Path, family_key: str, work: Path) -> Path:
         for source_collection in (collection, 'fulldiff'):
             with zipfile.ZipFile(shared / source_collection / 'Regular.ufoz') as archive:
                 archive.extractall(temporary / source_collection)
-        with Font.open(temporary / collection / 'Regular.ufo') as font, Font.open(
-            temporary / 'fulldiff' / 'Regular.ufo'
-        ) as extra:
+        with (
+            Font.open(temporary / collection / 'Regular.ufo') as font,
+            Font.open(temporary / 'fulldiff' / 'Regular.ufo') as extra,
+        ):
             merge_ufos(font, extra, existing_handling='skip', layout_handling='ignore')
             if mono:
                 with Font.open(shared / 'monolgc' / 'Regular.ufo') as mono_font:
@@ -550,19 +553,42 @@ def _generate_masters(
     return masters, generated
 
 
-def _compile_variable(designspace: Path, output: Path) -> list[str]:
-    command = [
-        sys.executable,
-        '-m',
-        'fontmake',
-        '-m',
-        str(designspace),
-        '-o',
-        'variable',
-        '--output-path',
-        str(output),
-        *COMPILE_FLAGS,
-    ]
+def _fontc_executable() -> str:
+    found = shutil.which('fontc')
+    if found:
+        return found
+    script = Path(sys.executable).with_name('fontc.exe' if os.name == 'nt' else 'fontc')
+    if script.is_file():
+        return str(script)
+    raise FileNotFoundError('fontc executable not found; run uv sync or add fontc to PATH.')
+
+
+def _compile_variable(designspace: Path, output: Path, compiler: str = 'fontmake') -> list[str]:
+    if compiler == 'fontmake':
+        command = [
+            sys.executable,
+            '-m',
+            'fontmake',
+            '-m',
+            str(designspace),
+            '-o',
+            'variable',
+            '--output-path',
+            str(output),
+            *COMPILE_FLAGS,
+        ]
+    elif compiler == 'fontc':
+        command = [
+            _fontc_executable(),
+            str(designspace),
+            '-o',
+            str(output),
+            '-b',
+            str(output.parent / 'fontc-build'),
+            *FONTC_FLAGS,
+        ]
+    else:
+        raise ValueError(f'Unsupported compiler: {compiler}')
     subprocess.run(command, check=True)
     return command
 
@@ -828,7 +854,12 @@ def _verify_pinned_inputs(root: Path) -> dict[str, Any]:
 
 
 def build_family(
-    root: Path = ROOT, family_key: str = 'wenkai', *, clean_work: bool = False, verbose: bool = True
+    root: Path = ROOT,
+    family_key: str = 'wenkai',
+    *,
+    compiler: str = 'fontmake',
+    clean_work: bool = False,
+    verbose: bool = True,
 ) -> bool:
     """Build and validate one family atomically; preserve failure reports."""
     config = _family(root, family_key)
@@ -837,13 +868,14 @@ def build_family(
         family=config['family'],
         family_key=family_key,
         family_name=config['family_name'],
+        compiler=compiler,
         mono=config['mono'],
         collection=config['collection'],
         revisions=_revisions(root),
         passed=False,
         axis=dict(tag='wght', minimum=AXIS_MIN, default=AXIS_DEFAULT, maximum=AXIS_MAX, instances=NAMED_INSTANCES),
         transform=dict(method='miter-normal-offset', offsets=WEIGHT_MASTER_OFFSETS, miter_limit=MITER_LIMIT),
-        compile_flags=list(COMPILE_FLAGS),
+        compile_flags=list(COMPILE_FLAGS if compiler == 'fontmake' else FONTC_FLAGS),
         checks={},
         errors=[],
     )
@@ -851,6 +883,8 @@ def build_family(
     work = config['work']
     work.mkdir(parents=True, exist_ok=True)
     try:
+        if compiler not in COMPILERS:
+            raise ValueError(f'Unsupported compiler: {compiler}')
         metadata = _verify_pinned_inputs(root)
         pin = metadata.get('sources', {}).get(config['pins'])
         if not isinstance(pin, dict) or not pin.get('commit'):
@@ -898,7 +932,7 @@ def build_family(
             if verbose:
                 print(f'Compiling {config["family"]} variable font', flush=True)
             compile_started = time.monotonic()
-            command = _compile_variable(designspace, compiled)
+            command = _compile_variable(designspace, compiled, compiler=compiler)
             report['compile_seconds'] = round(time.monotonic() - compile_started, 1)
             report['compile_command'] = command
             if _input_hashes(root, inputs) != hashes_before:
@@ -919,6 +953,7 @@ def build_family(
             family=config['family'],
             family_key=family_key,
             family_name=config['family_name'],
+            compiler=compiler,
             revisions=report['revisions'],
             base_inputs=hashes_before,
             upstream_inputs_sha256=report['upstream_inputs_sha256'],
@@ -936,8 +971,15 @@ def build_family(
                 for weight, style, path in masters
             },
             transform=report['transform'],
-            compile_flags=list(COMPILE_FLAGS),
-            tool_versions={tool: version(tool) for tool in ('fonttools', 'fontmake', 'ufoLib2', 'ufomerge')},
+            compile_flags=list(COMPILE_FLAGS if compiler == 'fontmake' else FONTC_FLAGS),
+            tool_versions={
+                tool: version(tool)
+                for tool in (
+                    ('fonttools', 'fontmake', 'fontc', 'ufoLib2', 'ufomerge')
+                    if compiler == 'fontc'
+                    else ('fonttools', 'fontmake', 'ufoLib2', 'ufomerge')
+                )
+            },
             output=dict(path=output.relative_to(root).as_posix(), sha256=output_hash, bytes=output_size),
             licenses=licenses,
             family_license=config['license'],
@@ -984,6 +1026,9 @@ def main() -> int:
         choices=list(FAMILIES),
         help='Build only the selected family (repeatable; default builds all four)',
     )
+    parser.add_argument(
+        '--compiler', choices=list(COMPILERS), default='fontmake', help='Font compiler backend (default: fontmake)'
+    )
     cleanup = parser.add_mutually_exclusive_group()
     cleanup.add_argument(
         '--clean-work',
@@ -1000,7 +1045,9 @@ def main() -> int:
     if args.clean_only:
         results = [clean_family_intermediates(ROOT, family_key) for family_key in families]
         return 0 if all(item['complete'] for item in results) else 1
-    results = [build_family(ROOT, family_key, clean_work=args.clean_work) for family_key in families]
+    results = [
+        build_family(ROOT, family_key, compiler=args.compiler, clean_work=args.clean_work) for family_key in families
+    ]
     return 0 if all(results) else 1
 
 
