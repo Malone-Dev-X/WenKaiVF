@@ -226,6 +226,7 @@ class SimpleVariableTests(unittest.TestCase):
         self.assertEqual(provenance['compiler'], 'fontc')
         self.assertIn('fontc', provenance['tool_versions'])
         self.assertIn('--keep-direction', report['compile_command'])
+        self.assertIn('--no-production-names', report['compile_command'])
         self.assertTrue(Path(report['compile_command'][0]).name.lower().startswith('fontc'))
         output = self.root / report['output']['path']
         with TTFont(output) as font:

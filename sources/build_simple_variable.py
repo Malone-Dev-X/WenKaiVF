@@ -72,7 +72,7 @@ FONTINFO_NAME_IDS = {1, 2, 3, 4, 6, 16, 17, 18, 21, 22, 25}
 RESERVED_FONT_NAMES = ('霞鹜', '霞鶩', '落霞孤鹜', '落霞孤鶩', 'LXGW')
 PRIMARY_NAME_IDS = {1, 2, 3, 4, 6, 16, 17, 18, 21, 22, 25}
 COMPILE_FLAGS = ('--keep-overlaps', '--keep-direction', '--check-compatibility', '--no-production-names')
-FONTC_FLAGS = ('--keep-direction',)
+FONTC_FLAGS = ('--keep-direction', '--no-production-names')
 COMPILERS = ('fontmake', 'fontc')
 FAMILIES: dict[str, dict[str, Any]] = {
     'wenkai': dict(
