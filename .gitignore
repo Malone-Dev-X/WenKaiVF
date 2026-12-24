@@ -1,0 +1,7 @@
+sources/build-vf
+fonts/VF
+.venv-vf
+__pycache__/
+*.pyc
+*.backup
+*.ttx

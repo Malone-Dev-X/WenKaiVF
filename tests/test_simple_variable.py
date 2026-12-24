@@ -1,0 +1,286 @@
+"""Regression tests for the simplified single-base variable WenKai builder."""
+
+import copy
+import hashlib
+import json
+from pathlib import Path
+import plistlib
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+
+from fontTools.pens.areaPen import AreaPen
+from fontTools.ttLib import TTFont
+from fontTools.varLib.instancer import instantiateVariableFont
+from ufoLib2 import Font
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / 'sources'))
+
+import build_simple_variable as simple
+
+
+def _sha256(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def make_font(path, style, width, glyphs):
+    font = Font()
+    font.info.familyName = 'Original'
+    font.info.styleName = style
+    font.info.unitsPerEm = 1000
+    font.info.ascender = 800
+    font.info.descender = -200
+    font.info.versionMajor = 1
+    font.info.versionMinor = 530
+    for name, codepoint in glyphs:
+        glyph = font.newGlyph(name)
+        glyph.width = width
+        if codepoint is not None:
+            glyph.unicodes = [codepoint]
+        pen = glyph.getPen()
+        pen.moveTo((0, 0))
+        pen.lineTo((width, 0))
+        pen.lineTo((width, 700))
+        pen.lineTo((0, 700))
+        pen.closePath()
+    font.save(path)
+
+
+def zip_ufo(ufo, target):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(target, 'w') as archive:
+        for file in ufo.rglob('*'):
+            if file.is_file():
+                archive.write(file, 'Regular.ufo/' + file.relative_to(ufo).as_posix())
+
+
+class SimpleVariableTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        sources = self.root / 'sources'
+        shared = sources / 'shared'
+        (sources / 'fontinfo').mkdir(parents=True)
+        (self.root / 'licenses').mkdir()
+        for name, text in (
+            ('OFL-WenKai.txt', 'fixture WenKai OFL\n'),
+            ('OFL-WenKaiGB.txt', 'fixture WenKai GB OFL\n'),
+            ('OFL-shared.txt', 'fixture shared OFL\n'),
+        ):
+            (self.root / 'licenses' / name).write_text(text, encoding='utf-8')
+
+        fixtures = {'lite': ['.notdef', 'A'], 'gblite': ['.notdef', 'A', 'C']}
+        for collection, names in fixtures.items():
+            folder = shared / collection
+            folder.mkdir(parents=True)
+            ufo = self.root / f'{collection}.ufo'
+            make_font(
+                ufo,
+                'Regular',
+                100 if collection == 'lite' else 120,
+                [(name, None if name == '.notdef' else ord(name)) for name in names],
+            )
+            zip_ufo(ufo, folder / 'Regular.ufoz')
+            (folder / 'features.fea').write_text('# proportional fixture\n', encoding='utf-8')
+            (folder / 'features_mono.fea').write_text('# mono fixture\n', encoding='utf-8')
+
+        fulldiff = self.root / 'fulldiff.ufo'
+        make_font(fulldiff, 'Regular', 900, [('.notdef', None), ('A', ord('A')), ('B', ord('B'))])
+        zip_ufo(fulldiff, shared / 'fulldiff' / 'Regular.ufoz')
+
+        (shared / 'monolgc').mkdir(parents=True)
+        make_font(
+            shared / 'monolgc' / 'Regular.ufo', 'Regular', 50, [('.notdef', None), ('A', ord('A')), ('M', ord('M'))]
+        )
+
+        info = {
+            'familyName': 'Original',
+            'styleName': 'Regular',
+            'unitsPerEm': 1000,
+            'ascender': 800,
+            'descender': -200,
+            'versionMajor': 1,
+            'versionMinor': 530,
+            'openTypeOS2WeightClass': 400,
+            'openTypeNameRecords': [
+                {'nameID': 1, 'platformID': 3, 'encodingID': 1, 'languageID': 1033, 'string': '霞鹜文楷'}
+            ],
+        }
+        for name in (
+            'LXGWWenKai-Regular.plist',
+            'LXGWWenKaiMono-Regular.plist',
+            'LXGWWenKaiGB-Regular.plist',
+            'LXGWWenKaiMonoGB-Regular.plist',
+        ):
+            with (sources / 'fontinfo' / name).open('wb') as stream:
+                plistlib.dump(info, stream)
+
+        files = sorted(
+            path.relative_to(self.root).as_posix()
+            for path in [*(sources / 'fontinfo').glob('*.plist'), *(self.root / 'licenses').glob('*.txt')]
+        )
+        metadata = {
+            'schema': 1,
+            'shared': {
+                'url': 'https://example.invalid/shared.git',
+                'commit': 'fixture-shared-commit',
+                'files': {'licenses/OFL-shared.txt': _sha256(self.root / 'licenses/OFL-shared.txt')},
+            },
+            'sources': {
+                'wenkai': {
+                    'url': 'https://example.invalid/wenkai',
+                    'commit': 'fixture-wenkai-commit',
+                    'files': {path: _sha256(self.root / path) for path in files if 'GB' not in path},
+                },
+                'wenkai-gb': {
+                    'url': 'https://example.invalid/wenkai-gb',
+                    'commit': 'fixture-wenkai-gb-commit',
+                    'files': {path: _sha256(self.root / path) for path in files if 'GB' in path},
+                },
+            },
+        }
+        (sources / 'upstream-inputs.json').write_text(
+            json.dumps(metadata, ensure_ascii=False, indent=2) + '\n', encoding='utf-8'
+        )
+
+    def test_single_base_builds_all_families_with_nine_named_instances(self):
+        expected_glyphs = {
+            'wenkai': {'.notdef', 'A', 'B'},
+            'wenkai-mono': {'.notdef', 'A', 'M', 'B'},
+            'wenkai-gb': {'.notdef', 'A', 'B', 'C'},
+            'wenkai-mono-gb': {'.notdef', 'A', 'M', 'B', 'C'},
+        }
+        expected_instances = {style: float(weight) for weight, style in simple.NAMED_INSTANCES}
+        self.assertEqual(len(expected_instances), 9)
+        for family_key, config in simple.FAMILIES.items():
+            with self.subTest(family=family_key):
+                self.assertTrue(simple.build_family(self.root, family_key, verbose=False))
+                report_path = self.root / 'sources/build-vf/reports' / f'simple-{config["stem"]}.json'
+                report = json.loads(report_path.read_text(encoding='utf-8'))
+                self.assertTrue(report['passed'], report)
+                self.assertEqual(report['errors'], [])
+                output = self.root / report['output']['path']
+                self.assertTrue(output.is_file())
+                self.assertEqual(report['output']['sha256'], simple.fingerprint(output))
+                self.assertEqual(report['pinned_inputs']['shared_commit'], 'fixture-shared-commit')
+                self.assertEqual(report['license']['path'], f'fonts/VF/licenses/{config["license"]}')
+                self.assertEqual(
+                    report['license']['sha256'], simple.fingerprint(self.root / 'licenses' / config['license'])
+                )
+                for license_file in (self.root / 'licenses').glob('*.txt'):
+                    self.assertTrue((self.root / 'fonts/VF/licenses' / license_file.name).is_file())
+                self.assertEqual(
+                    set(report['base_inputs']),
+                    set(
+                        [
+                            f'sources/shared/{config["collection"]}/features{"_mono" if config["mono"] else ""}.fea',
+                            f'sources/shared/{config["collection"]}/Regular.ufoz',
+                            'sources/shared/fulldiff/Regular.ufoz',
+                            f'sources/fontinfo/{config["fontinfo"]}',
+                        ]
+                        + (['sources/shared/monolgc/Regular.ufo'] if config['mono'] else [])
+                    ),
+                )
+                for primary_name in report['checks']['primary_names'].values():
+                    for reserved in simple.RESERVED_FONT_NAMES:
+                        self.assertNotIn(reserved.casefold(), primary_name.casefold())
+                with TTFont(output) as font:
+                    axis = font['fvar'].axes[0]
+                    self.assertEqual((axis.minValue, axis.defaultValue, axis.maxValue), (100, 400, 900))
+                    names = font['name']
+                    instances = {
+                        names.getDebugName(item.subfamilyNameID): item.coordinates['wght']
+                        for item in font['fvar'].instances
+                    }
+                    self.assertEqual(instances, expected_instances)
+                    for weight in (100, 200, 400, 600, 800, 900):
+                        with instantiateVariableFont(font, {'wght': weight}) as instance:
+                            self.assertEqual(set(instance.getGlyphSet().keys()), expected_glyphs[family_key])
+
+    def test_failed_build_preserves_previous_output_and_machine_report(self):
+        output = self.root / 'fonts/VF/WenKaiVF[wght].ttf'
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_bytes(b'previous font')
+        with patch.object(simple, '_compile_variable', side_effect=RuntimeError('synthetic compile failure')):
+            self.assertFalse(simple.build_family(self.root, 'wenkai', verbose=False))
+        self.assertEqual(output.read_bytes(), b'previous font')
+        report = json.loads((self.root / 'sources/build-vf/reports/simple-wenkai.json').read_text(encoding='utf-8'))
+        self.assertFalse(report['passed'])
+        self.assertEqual(report['error'], {'type': 'RuntimeError', 'message': 'synthetic compile failure'})
+        self.assertNotIn('output', report)
+
+    def test_pinned_input_mismatch_fails_closed_before_compilation(self):
+        output = self.root / 'fonts/VF/WenKaiVF[wght].ttf'
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_bytes(b'previous font')
+        info_path = self.root / 'sources/fontinfo/LXGWWenKai-Regular.plist'
+        info_path.write_bytes(info_path.read_bytes() + b'\n')
+        with patch.object(simple, '_compile_variable') as compile_mock:
+            self.assertFalse(simple.build_family(self.root, 'wenkai', verbose=False))
+        compile_mock.assert_not_called()
+        self.assertEqual(output.read_bytes(), b'previous font')
+        report = json.loads((self.root / 'sources/build-vf/reports/simple-wenkai.json').read_text(encoding='utf-8'))
+        self.assertFalse(report['passed'])
+        self.assertIn('hash mismatch', report['error']['message'])
+
+    def test_repository_pins_latest_shared_and_declares_four_families(self):
+        metadata = json.loads((REPO / 'sources/upstream-inputs.json').read_text(encoding='utf-8'))
+        self.assertEqual(metadata['shared']['commit'], '7ec49cd9538e205f1f849c9eb747dea8c97ded9f')
+        self.assertEqual(metadata['sources']['wenkai']['commit'], 'f7d619550cd46ba4bc4c8bdd69bd417cf740bd72')
+        self.assertEqual(metadata['sources']['wenkai-gb']['commit'], 'cdc2da2587f4ae2a82dd321f4cb9072574021b32')
+        self.assertEqual(set(simple.FAMILIES), {'wenkai', 'wenkai-mono', 'wenkai-gb', 'wenkai-mono-gb'})
+        self.assertEqual(
+            simple.NAMED_INSTANCES,
+            (
+                (100, 'Thin'),
+                (200, 'ExtraLight'),
+                (300, 'Light'),
+                (400, 'Regular'),
+                (500, 'Medium'),
+                (600, 'SemiBold'),
+                (700, 'Bold'),
+                (800, 'ExtraBold'),
+                (900, 'Black'),
+            ),
+        )
+        self.assertTrue((REPO / 'sources/shared/lite/Regular.ufoz').is_file())
+        self.assertTrue((REPO / 'sources/shared/gblite/Regular.ufoz').is_file())
+
+    def test_weight_transform_preserves_topology_and_monotonic_area(self):
+        font = Font()
+        glyph = font.newGlyph('box')
+        glyph.width = 500
+        glyph.unicodes = [1]
+        pen = glyph.getPen()
+        pen.moveTo((0, 0))
+        pen.lineTo((0, 500))
+        pen.lineTo((400, 500))
+        pen.lineTo((400, 0))
+        pen.closePath()
+
+        def area(item):
+            area_pen = AreaPen(None)
+            item.draw(area_pen)
+            return area_pen.value
+
+        base = copy.deepcopy(glyph)
+        thin = copy.deepcopy(glyph)
+        black = copy.deepcopy(glyph)
+        simple._apply_weight_delta(thin, -15)
+        simple._apply_weight_delta(black, 30)
+        self.assertEqual(simple._structure_digest(base), simple._structure_digest(thin))
+        self.assertEqual(simple._structure_digest(base), simple._structure_digest(black))
+        base_area = area(base)
+        self.assertLess(abs(area(thin)), abs(base_area))
+        self.assertGreater(abs(area(black)), abs(base_area))
+        self.assertLess(area(thin), 0)
+        self.assertLess(area(base), 0)
+        self.assertLess(area(black), 0)
+
+
+if __name__ == '__main__':
+    unittest.main()
