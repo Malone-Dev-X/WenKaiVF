@@ -31,16 +31,27 @@
 
 `sources/build_simple_variable.py` 在发布前核对：
 
-- 输出仅含 `wght` 轴（100–900，默认 400），`fvar` 恰有九个命名实例且坐标正确。
-- 在 100、200、300、400、500、600、700、800、900 九个位置实际实例化，逐一核对完整字形覆盖、cmap、字宽、合法空白和 unitsPerEm；默认 400 核对编译后的 GSUB/GPOS 特性标签覆盖基础 `features.fea` 全部顶层标签。
-- 核对 `cmap` format 14 Unicode 变体序列（UVS）：从基础 `public.unicodeVariationSequences` 读取选择子/码位/目标字形，解析编译结果的 DefaultUVS 与 NonDefaultUVS 后逐项比对；当前源与四个输出均为 `FE00`/`FE01` 两个选择子、41 个映射（12 个 default、29 个 non-default），现有输出已在补充校验前独立逐项核对一致，后续构建报告包含 `checks.uvs`。
+- 输出仅含 `wght` 轴（100–900，默认 400），轴名称可解析，`fvar` 恰有九个命名实例且坐标正确；`STAT` 轴标签与 `fvar` 一致、轴/回退名称可解析、`AxisValue` 计数与记录一致。
+- 必需表齐全（`GSUB`/`GPOS`/`HVAR`/`VVAR`/`STAT`/`vhea`/`vmtx`/`gasp` 等），默认 `OS/2.usWeightClass` 为 400；原始版权、许可与许可 URL 的 nameID 0/13/14 存在，主名称字段不含 OFL 保留名称 `霞鹜`、`霞鶩`、`落霞孤鹜`、`落霞孤鶩`、`LXGW`。
+- 在 100、200、300、400、500、600、700、800、900 九个位置实际实例化，逐一核对完整字形覆盖、`cmap`、`hmtx` 字宽、`vmtx` 字高、合法空白和 unitsPerEm；`vhea`/`hhea`/OS/2 typo 度量与源 fontinfo 一致，`vmtx` 字高逐字形对照基础 glyph height。
+- 核对 `cmap` format 4（BMP 子集）与 format 12（完整映射）各子表与基础映射逐项一致；核对 format 14 Unicode 变体序列（UVS）：从基础 `public.unicodeVariationSequences` 读取选择子/码位/目标字形，解析编译结果的 DefaultUVS 与 NonDefaultUVS 后逐项比对；当前源与四个输出均为 `FE00`/`FE01` 两个选择子、41 个映射（12 个 default、29 个 non-default）。
+- 核对 GSUB/GPOS 布局结构：从 `features.fea` 解析 `languagesystem` 脚本与顶层 feature 标签，确认输出脚本/特性覆盖完整且无意外特性；每个 feature 至少引用一个有效 lookup、每个 lookup 有子表、每个脚本引用的 FeatureIndex 有效且特性可从脚本到达；报告记录各表脚本、特性、lookup 数量与类型。当前四家族 GSUB 均为 11 个标签（Mono 含 `hwid`），GPOS 普通/GB 为 5 个、Mono 两个家族为 3 个；脚本 `DFLT`/`bopo`/`grek`/`hani`/`kana`/`latn`，fontc 与 fontmake 的 GSUB 语义 XML 一致，Mono GPOS 完全一致，普通版/GB 的 `vchw` PairPos 仅类编号重排且 500 组有效 pair adjustment 逐一核对相同。
+- 核对 `meta` 表存在性与键值：Mono 两个家族匹配源 `public.openTypeMeta` 的 `dlng: Latn,Hant`、`slng: Latn,Hant,ja,el,Cyrl`；普通版与 GB 与源一致无 `meta` 表。
 - 在 100、400、900 端点对全部非退化字形检查有向面积符号与相对基础面积比例；400 接近原基础，100 缩小、900 增大且无反转/塌陷；九个采样位置抽样字形面积随字重严格递增。
 - 每个派生字形相对基础字形的轮廓数、点数、点类型、组件、字宽、编码和锚点结构摘要完全一致。
-- 主名称字段（family、subfamily、unique ID、full name、PostScript name、WWS/typographic family/subfamily）不含 OFL 保留名称 `霞鹜`、`霞鶩`、`落霞孤鹜`、`落霞孤鶩`、`LXGW`。
 - 校验全部通过后才原子替换正式 TTF 并复制全部 `licenses/*.txt` 到 `fonts/VF/licenses/`；失败保留机器报告且不替换已有输出。
 - 构建成功后将 provenance、机器报告写入被忽略的 `sources/build-vf/simple/{stem}/provenance.json` 与 `sources/build-vf/reports/simple-{stem}.json`。
 - 中间产物清理：默认保留 base/Thin/Black UFO 与 designspace（四家族 `du` 占用约 6.5 GiB）；`--clean-work` 在成功构建后仅删除该家族的这四个中间产物，`--clean-only` 清理指定家族已有中间产物而不重建。清理保留 `provenance.json`、报告与最终 TTF，并将删除路径、释放字节数和错误写入清理记录；失败构建不会触发清理。
 - 本文完成构建后已执行 `--clean-only` 清理四家族中间母版与 designspace：共释放 5,496.8 MiB 逻辑文件体积（`du` 占用约 6.5 GiB），四家族报告/ provenance 均记录 `complete=true`，最终四个 TTF 的 SHA-256 复核不变。
+
+## 特性支持清单
+
+- 可变轴与实例：`wght` 100–900（默认 400）、`fvar` 九个命名实例、`gvar`/`HVAR`/`VVAR`、`STAT` 轴记录（`wght`/`Weight`，无额外 AxisValue 记录，与源和 fontmake 基线一致）。
+- 轮廓与度量：全字形集 `glyf + gvar`、`hmtx` 横向字宽、`vhea`/`vmtx` 垂直度量、`OS/2`/`hhea` 指标、`gasp`；横竖排兼容。
+- 编码与 Unicode：`cmap` format 4/12 双平台子表、format 14 UVS（`FE00`/`FE01`，41 项）。
+- OpenType 布局：GSUB 四家族各 11 个标签（Mono 含 `hwid`）；GPOS 普通/GB 5 个标签、Mono/MonoGB 3 个标签；6 个脚本（`DFLT`/`bopo`/`grek`/`hani`/`kana`/`latn`）；普通/GB 为 15 GSUB + 10 GPOS lookup，Mono/MonoGB 为 15 GSUB + 3 GPOS lookup；所有源 `languagesystem` 与 feature 均由编译结果覆盖。
+- 名称与元数据：九实例名称、轴名、版权/许可/许可 URL、设计者/制造商归属、`STAT`、Mono `meta`（`dlng`/`slng`）、OFL 保留名称安全。
+- 边界：输出为 TrueType 可变 TTF（非 CFF2/OTF），无 hinting、无 `GDEF`（当前源无 mark class 需求）、无 `avar`（线性 `wght` 轴）；UVS 与布局特性不随实例化重写，名称/时间戳等元数据在不同构建间可能产生字节级差异。
 
 ## 实测结果（2026-12-25，默认 fontc）
 
@@ -52,11 +63,11 @@
 | 字形数 | 47,368 | 47,481 | 47,310 | 47,423 |
 | 非退化几何检查字形 | 47,349 | 47,462 | 47,291 | 47,404 |
 | 编码映射数 | 46,948 | 46,968 | 46,948 | 46,968 |
-| 文件大小 | 62,993,168 字节（60.07 MiB） | 63,072,640 字节（60.15 MiB） | 63,582,524 字节（60.64 MiB） | 63,655,508 字节（60.71 MiB） |
-| SHA-256 | `e323017b4b3f132b315d13de7dc83ab0c65f055677fbfba036d7f5ab8050092b` | `e972bc7b025ef50e3a4a4fe9f623e3a6383e852b5e67aef5f0fe72b424be90b0` | `b979a21d3653b06cea0d18ef320d79421b4f345d9bc60422ef7b70e7fd66f5c6` | `eb2108db74454ef023c77701302ec848b464e1d137fb178139e5a0aa682db753` |
-| fontc 编译 | 20.5 秒 | 20.1 秒 | 20.1 秒 | 20.1 秒 |
-| 输出验证 | 139.5 秒 | 138.8 秒 | 138.7 秒 | 140.3 秒 |
-| 完整构建（准备+母版+编译+验证） | 604.9 秒 | 622.8 秒 | 604.2 秒 | 627.7 秒 |
+| 文件大小 | 62,993,156 字节（60.07 MiB） | 63,072,652 字节（60.15 MiB） | 63,582,512 字节（60.64 MiB） | 63,655,508 字节（60.71 MiB） |
+| SHA-256 | `a6f22988ff3360b032425edef97b6b69c4b1875ca8745b82924e2fdd2fefdc81` | `b698bb12610fa3aace88ac506764c594fab856eefdc8e0a5da17bd5b0b751a6e` | `0d1642eac9805010285fb11d31d9a588052b9d96db266fe8ef35a0f3cf94eeec` | `82ea5c563999121a8e7a25ccdeffd6c7a7da1e880360b65c21d78dc345d5ef46` |
+| fontc 编译 | 21.2 秒 | 21.5 秒 | 21.0 秒 | 21.1 秒 |
+| 输出验证 | 137.3 秒 | 137.8 秒 | 140.1 秒 | 138.4 秒 |
+| 完整构建（准备+母版+编译+验证） | 750.0 秒 | 677.4 秒 | 653.8 秒 | 672.7 秒 |
 | 100/400/900 全字形几何失败 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
 | 九位置验证 | 通过 | 通过 | 通过 | 通过 |
 | 命名实例校验 | 9/9 通过 | 9/9 通过 | 9/9 通过 | 9/9 通过 |
@@ -64,11 +75,11 @@
 
 UVS：四个输出的 `cmap` format 14 均包含 `FE00`/`FE01` 两个变体选择子、共 41 个有效映射（12 default + 29 non-default），与 `public.unicodeVariationSequences` 源、fontmake 基线及 fontc A/B 输出逐项一致。
 
-本次 `sources/shared` 相比旧快照包含 2026-12-20 至 12-24 的 `lite`、`gblite`、`fulldiff` 字形调整；GB 两个家族使用 `gblite` 输入并按 GB fontinfo/OFL 许可构建。四个文件合计约 241.57 MiB，默认 fontc 顺序全量构建约 41.0 分钟（本机 Windows 实测；fontmake 基线为 241.63 MiB / 65.6 分钟）。
+本次 `sources/shared` 相比旧快照包含 2026-12-20 至 12-24 的 `lite`、`gblite`、`fulldiff` 字形调整；GB 两个家族使用 `gblite` 输入并按 GB fontinfo/OFL 许可构建。四个文件合计约 241.57 MiB，默认 fontc 顺序全量构建约 45.9 分钟（本机 Windows 实测；fontmake 基线为 241.63 MiB / 65.6 分钟）。
 
 - 机器报告：`sources/build-vf/reports/simple-wenkai.json`、`simple-wenkai-mono.json`、`simple-wenkai-gb.json`、`simple-wenkai-mono-gb.json`
 - provenance：`sources/build-vf/simple/{wenkai,wenkai-mono,wenkai-gb,wenkai-mono-gb}/provenance.json`
-- 四个输出与报告中的 SHA-256、字节数及 `fonts/VF/licenses/` 下三份许可文本哈希均已独立复核一致。
+- 四个输出与报告中的 SHA-256、字节数及 `fonts/VF/licenses/` 下三份许可文本哈希均已独立复核一致；全部报告均包含并通过 `required_tables`、`cmap`、`uvs`、`layout`、`meta`、`vertical`、`stat` 等检查，独立审计结果保存在 `sources/build-vf/final-audit.json`。
 
 ### fontc A/B 验证（2026-12-25）
 
@@ -76,15 +87,15 @@ UVS：四个输出的 `cmap` format 14 均包含 `FE00`/`FE01` 两个变体选�
 
 | 家族 | fontmake 编译 | fontc 编译 | fontmake 总耗时 | fontc 总耗时 | 文件大小变化（fontc - fontmake） | fontc SHA-256 |
 | --- | --- | --- | --- | --- | --- | --- |
-| WenKai VF | 328.5 秒 | 20.5 秒 | 1081.8 秒 | 604.9 秒 | -17,476 字节（62,993,168） | `e323017b4b3f132b315d13de7dc83ab0c65f055677fbfba036d7f5ab8050092b` |
-| WenKai Mono VF | 297.4 秒 | 20.1 秒 | 972.7 秒 | 622.8 秒 | -17,536 字节（63,072,640） | `e972bc7b025ef50e3a4a4fe9f623e3a6383e852b5e67aef5f0fe72b424be90b0` |
-| WenKai GB VF | 304.7 秒 | 20.1 秒 | 961.4 秒 | 604.2 秒 | -15,580 字节（63,582,524） | `b979a21d3653b06cea0d18ef320d79421b4f345d9bc60422ef7b70e7fd66f5c6` |
-| WenKai Mono GB VF | 286.8 秒 | 20.1 秒 | 919.8 秒 | 627.7 秒 | -15,604 字节（63,655,508） | `eb2108db74454ef023c77701302ec848b464e1d137fb178139e5a0aa682db753` |
+| WenKai VF | 328.5 秒 | 21.2 秒 | 1081.8 秒 | 750.0 秒 | -17,488 字节（62,993,156） | `a6f22988ff3360b032425edef97b6b69c4b1875ca8745b82924e2fdd2fefdc81` |
+| WenKai Mono VF | 297.4 秒 | 21.5 秒 | 972.7 秒 | 677.4 秒 | -17,524 字节（63,072,652） | `b698bb12610fa3aace88ac506764c594fab856eefdc8e0a5da17bd5b0b751a6e` |
+| WenKai GB VF | 304.7 秒 | 21.0 秒 | 961.4 秒 | 653.8 秒 | -15,592 字节（63,582,512） | `0d1642eac9805010285fb11d31d9a588052b9d96db266fe8ef35a0f3cf94eeec` |
+| WenKai Mono GB VF | 286.8 秒 | 21.1 秒 | 919.8 秒 | 672.7 秒 | -15,604 字节（63,655,508） | `82ea5c563999121a8e7a25ccdeffd6c7a7da1e880360b65c21d78dc345d5ef46` |
 
 - 四个 fontc 输出均通过 9 位置实例化、100/400/900 全字形几何（失败 0/0/0）、cmap/字宽/合法空白/特性标签及九个命名实例校验。
 - 与 fontmake 输出对比：字形顺序/字形名、cmap、轴与九个实例、主名称、表集合、GSUB/GPOS 特性标签全部一致；报告抽样面积相对差异为 `0.0`；fontc 输出略有缩小（约 15.6–17.5 KB）。
-- 四家族总耗时从约 65.6 分钟降至约 41.0 分钟，主要来自编译阶段（四家族合计 1217.4 秒 → 80.8 秒）。
-- 验证完成后默认编译器已切换为 `fontc`，正式 `fonts/VF/` 输出提升为 fontc 输出（SHA-256 与上表一致）；`fontmake` 降为可选回退依赖（`uv sync --extra fontmake` + `--compiler fontmake`）。A/B 的 fontc 产物、报告、provenance 与对比 JSON 保存在被忽略的 `sources/build-vf/ab-fontc/`，fontmake 基线产物保存在 `sources/build-vf/ab-fontmake/`。
+- 四家族总耗时从约 65.6 分钟降至约 45.9 分钟，主要来自编译阶段（四家族合计 1217.4 秒 → 84.8 秒）。
+- 验证完成后默认编译器已切换为 `fontc`，正式 `fonts/VF/` 输出提升为 fontc 输出（SHA-256 与上表一致）；fontc 每次构建会更新 `head.modified` 且实例内部 nameID 顺序可能变化，因此重建间 SHA-256/大小可能存在极小字节差异，语义、表结构与完整校验结果保持一致；`fontmake` 降为可选回退依赖（`uv sync --extra fontmake` + `--compiler fontmake`）。A/B 的 fontc 产物、报告、provenance 与对比 JSON 保存在被忽略的 `sources/build-vf/ab-fontc/`，fontmake 基线产物保存在 `sources/build-vf/ab-fontmake/`。
 
 ## 许可与命名
 

@@ -44,4 +44,4 @@ uv run python -m unittest discover -s tests -v
 - 四家族交互展示与页面自测：[`documentation/variable-font-demo.html`](documentation/variable-font-demo.html)
 - 许可文本：`licenses/OFL-WenKai.txt`、`licenses/OFL-WenKaiGB.txt`、`licenses/OFL-shared.txt`
 
-输出主名称不含 OFL 保留名称（霞鹜、霞鶩、落霞孤鹜、落霞孤鶩、LXGW），字体内部保留原始版权与许可归属字段，输出目录同步分发全部许可文本。
+输出主名称不含 OFL 保留名称（霞鹜、霞鶩、落霞孤鹜、落霞孤鶩、LXGW），字体内部保留原始版权与许可归属字段，输出目录同步分发全部许可文本。构建发布前自动校验 `fvar`/`gvar`/`HVAR`/`VVAR`、cmap format 4/12/14（含 UVS）、GSUB/GPOS 脚本与特性结构、横竖排度量、`STAT`/`meta` 及命名/许可字段，详见设计文档的「校验范围」与「特性支持清单」。
