@@ -1,0 +1,10 @@
+[global]
+exclude = [
+    "sources/shared/**",
+    "sources/build-vf/**",
+    "fonts/**",
+    ".venv/**",
+]
+# Chinese README/documentation paragraphs are intentionally single-line;
+# keep structural Markdown linting while allowing long CJK lines.
+disable = ["MD013"]
