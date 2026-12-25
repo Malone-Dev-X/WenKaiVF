@@ -95,7 +95,7 @@ UVS：四个输出的 `cmap` format 14 均包含 `FE00`/`FE01` 两个变体选�
 - 四个 fontc 输出均通过 9 位置实例化、100/400/900 全字形几何（失败 0/0/0）、cmap/字宽/合法空白/特性标签及九个命名实例校验。
 - 与 fontmake 输出对比：字形顺序/字形名、cmap、轴与九个实例、主名称、表集合、GSUB/GPOS 特性标签全部一致；报告抽样面积相对差异为 `0.0`；fontc 输出略有缩小（约 15.6–17.5 KB）。
 - 四家族总耗时从约 65.6 分钟降至约 45.9 分钟，主要来自编译阶段（四家族合计 1217.4 秒 → 84.8 秒）。
-- 验证完成后默认编译器已切换为 `fontc`，正式 `fonts/VF/` 输出提升为 fontc 输出（SHA-256 与上表一致）；fontc 每次构建会更新 `head.modified` 且实例内部 nameID 顺序可能变化，因此重建间 SHA-256/大小可能存在极小字节差异，语义、表结构与完整校验结果保持一致；`fontmake` 降为可选回退依赖（`uv sync --extra fontmake` + `--compiler fontmake`）。A/B 的 fontc 产物、报告、provenance 与对比 JSON 保存在被忽略的 `sources/build-vf/ab-fontc/`，fontmake 基线产物保存在 `sources/build-vf/ab-fontmake/`。
+- 验证完成后默认编译器已切换为 `fontc`，正式 `fonts/VF/` 输出提升为 fontc 输出（SHA-256 与上表一致）；fontc 每次构建会更新 `head.modified` 且实例内部 nameID 顺序可能变化，因此重建间 SHA-256/大小可能存在极小字节差异，语义、表结构与完整校验结果保持一致；`fontmake` 降为可选回退依赖（`uv sync --extra fontmake` + `--compiler fontmake`）。A/B 对比 JSON 保存在被忽略的 `sources/build-vf/ab-fontc/comparison.json`，fontmake 基线报告保存在 `sources/build-vf/ab-fontmake/reports/` 与 `simple/`；基线字体可通过 `uv sync --extra fontmake` 重新构建，重复的 A/B 字体二进制已从工作区清理。
 
 ## 许可与命名
 

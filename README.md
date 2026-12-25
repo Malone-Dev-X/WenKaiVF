@@ -12,6 +12,7 @@ An open-source variable-font derivative based on LXGW WenKai / LXGW WenKai GB (w
 > 本仓库是独立维护的衍生物，**不是 lxgw 官方发布**，也没有配置 GitHub 远端；字形与字集来源只跟随 lxgw 官方 [`LxgwWenKai-shared`](https://github.com/lxgw/LxgwWenKai-Shared) 子模块更新。为遵守 OFL 保留名称条款，输出字体使用新名称 `WenKai VF`、`WenKai Mono VF`、`WenKai GB VF`、`WenKai Mono GB VF`，同时在字体内部保留原始版权与许可归属。「霞鹜文楷」「霞鹜文楷 GB」等上游名称仅用于说明来源，不作为本仓库字体名称或品牌使用。
 
 > [!CAUTION]
+>
 > - 根据 [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/) 第 1 条，**禁止单独出售字体文件**（TTF/OTF 等）；如遇到单独售卖本字体或其来源字体的店铺，请不要购买。
 > - 将多款 OFL 字体打包成合集分发属于聚合分发，但购买前请知悉：款项不会流向原作者，也无法获得官方更新或支持。
 > - 本字体不是官方版，不提供官方维护渠道、加字服务、Magisk 模块或主题商店授权证明；如所在单位法务不认可 OFL 1.1，请改用其他可开具授权证明的字体。

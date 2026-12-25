@@ -1,6 +1,9 @@
 sources/build-vf
 fonts/VF
 .venv/
+.cache/
+.pytest_cache/
+.rumdl_cache/
 __pycache__/
 *.pyc
 *.backup
