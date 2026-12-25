@@ -11,8 +11,8 @@ An open-source variable-font derivative based on LXGW WenKai / LXGW WenKai GB
 SIL Open Font License 1.1 授权。
 
 > [!NOTE]
-> 本仓库是独立维护的衍生物，**不是 lxgw 官方发布**，也没有配置 GitHub
-> 远端；字形与字集来源只跟随 lxgw 官方
+> 本仓库是独立维护的衍生物，**不是 lxgw 官方发布**；仓库地址为
+> <https://github.com/Malone-Dev-X/WenKaiVF>，字形与字集来源只跟随 lxgw 官方
 > [`LxgwWenKai-shared`](https://github.com/lxgw/LxgwWenKai-Shared)
 > 子模块更新。为遵守 OFL 保留名称条款，输出字体使用新名称
 > `WenKai VF`、`WenKai Mono VF`、`WenKai GB VF`、`WenKai Mono GB VF`，同时在字体内部保留原始版权与许可归属。「霞鹜文楷」「霞鹜文楷
@@ -119,27 +119,31 @@ python -m http.server 8080 --bind 127.0.0.1
 
 ### ⅰ. 直接使用
 
-当前仓库已生成四个正式 TTF，位于：
+四个正式 TTF 作为 GitHub Release 附件发布：
+
+<https://github.com/Malone-Dev-X/WenKaiVF/releases/latest>
 
 ```text
-fonts/VF/WenKaiVF[wght].ttf
-fonts/VF/WenKaiMonoVF[wght].ttf
-fonts/VF/WenKaiGBVF[wght].ttf
-fonts/VF/WenKaiMonoGBVF[wght].ttf
+WenKaiVF[wght].ttf
+WenKaiMonoVF[wght].ttf
+WenKaiGBVF[wght].ttf
+WenKaiMonoGBVF[wght].ttf
 ```
 
-将对应 TTF 安装到系统字体目录即可；许可文本同步位于
-`fonts/VF/licenses/`。输出文件由 `.gitignore`
-忽略，如需分发或托管，请随附全部许可文件并遵守 OFL 1.1 及保留名称条款。
+将对应 TTF 安装到系统字体目录即可。输出文件不纳入 Git 跟踪，本地构建时生成于
+`fonts/VF/`，许可文本同步位于
+`fonts/VF/licenses/`；分发时请随附全部许可文件并遵守 OFL 1.1 及保留名称条款。
 
 ### ⅱ. 从源代码生成
 
-依赖管理与 Python 3.12 由 `pyproject.toml`、`.python-version`、`uv.lock` 管理：
-
 ```bash
+git clone --recurse-submodules https://github.com/Malone-Dev-X/WenKaiVF.git
+cd WenKaiVF
 uv sync
 uv run python sources/build_simple_variable.py --clean-work
 ```
+
+依赖管理与 Python 3.12 由 `pyproject.toml`、`.python-version`、`uv.lock` 管理。
 
 可用
 `--family wenkai|wenkai-mono|wenkai-gb|wenkai-mono-gb`（可重复）只构建指定家族。默认编译器为
@@ -173,7 +177,8 @@ uv run python -m unittest discover -s tests -v
   `sources/upstream-inputs.json`，构建前会校验哈希及子模块提交。
 - 更新字集或字形时，只更新 `sources/shared` 到新的 lxgw 官方提交，并同步固定
   fontinfo/许可元数据，随后重新全量构建、A/B 校验与独立审计。
-- 本仓库为全新本地提交历史，主仓库没有配置远端，原历史仓库及其中证据保持不动。
+- 本仓库为独立维护的 Git
+  仓库：<https://github.com/Malone-Dev-X/WenKaiVF>；原历史仓库及其中证据保持不动。
 
 ## 注意事项
 
@@ -278,5 +283,5 @@ uv run python -m unittest discover -s tests -v
   [`sources/upstream-inputs.json`](sources/upstream-inputs.json)：固定
   fontinfo、OFL 文本与来源清单
 
-本仓库未配置远端、未推送；如需公开发布，请自行配置仓库并保留全部版权/许可文件及
-OFL 条款。
+仓库地址：<https://github.com/Malone-Dev-X/WenKaiVF>。生成字体不纳入 Git
+跟踪，版权/许可文件随仓库保留，分发时请遵守 OFL 条款。

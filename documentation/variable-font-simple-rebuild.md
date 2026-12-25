@@ -25,7 +25,9 @@ Mono 版单轴 `wght` 100–900 可变字体。算法只从固定 Regular 基础
 | `wenkai-gb` | WenKai GB VF | `gblite` + `fulldiff` + `features.fea` | `fonts/VF/WenKaiGBVF[wght].ttf` |
 | `wenkai-mono-gb` | WenKai Mono GB VF | 上述 + `monolgc` + `features_mono.fea` | `fonts/VF/WenKaiMonoGBVF[wght].ttf` |
 
-- 本仓库为全新本地提交历史，主仓库无远端，原仓库保持不动。
+- 本仓库为独立维护的 Git
+  仓库（<https://github.com/Malone-Dev-X/WenKaiVF>），原历史仓库保持不动；克隆时使用
+  `--recurse-submodules`。
 
 ## 方案与实现
 
