@@ -29,6 +29,24 @@ Mono 版单轴 `wght` 100–900 可变字体。算法只从固定 Regular 基础
   仓库（<https://github.com/Malone-Dev-X/WenKaiVF>）；克隆时使用
   `--recurse-submodules`。
 
+### 上游更新监控
+
+- `.github/workflows/upstream-watch.yml` 每日 UTC 02:17（北京时间 10:17）由
+  `schedule` 触发，并支持 `workflow_dispatch` 手动运行。
+- `sources/check_upstream_updates.py` 仅依赖 Python 标准库：读取
+  `sources/upstream-inputs.json` 与 `sources/shared` gitlink，通过 GitHub API
+  比较上游 HEAD 与固定提交，按构建消费路径过滤变更文件。
+- `shared` 关注 `lite/`、`gblite/`、`fulldiff/`、`monolgc/` 与 `OFL.txt`；
+  `wenkai` / `wenkai-gb` 关注 `sources/fontinfo/` 与 `OFL.txt`；README、
+  documentation、`.github` 等无关变更会被忽略。
+- 发现更新时自动创建或更新带 `upstream-update` 标签的唯一 Issue，并在 Actions
+  Job Summary
+  输出结果；若上游历史分叉或回退则标记为需要人工确认；固定点追平上游输入后自动评论并关闭
+  Issue。
+- 工作流只负责提醒，不会自动提交 PR、修改固定点、构建或发布字体。回归测试位于
+  `tests/test_upstream_watch.py`，覆盖路径过滤、gitlink/元数据一致性、Issue
+  创建/更新/自动关闭以及 `--dry-run` 不产生写操作。
+
 ## 方案与实现
 
 - Regular 400

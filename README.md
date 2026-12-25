@@ -181,6 +181,25 @@ uv run python -m unittest discover -s tests -v
   fontinfo/许可元数据，随后重新全量构建、A/B 校验与独立审计。
 - 本仓库为独立维护的 Git 仓库：<https://github.com/Malone-Dev-X/WenKaiVF>。
 
+### 上游更新监控
+
+- `.github/workflows/upstream-watch.yml` 每日 UTC 02:17（北京时间
+  10:17）自动运行，并支持 `workflow_dispatch` 手动触发；仅需 `contents: read` 与
+  `issues: write` 权限。
+- `sources/check_upstream_updates.py` 读取 `sources/upstream-inputs.json` 与
+  `sources/shared` gitlink，通过 GitHub API 对比上游
+  HEAD；只监控构建消费的路径：`shared` 的
+  `lite/`、`gblite/`、`fulldiff/`、`monolgc/`、`OFL.txt`，以及 WenKai / GB 的
+  `sources/fontinfo/`、`OFL.txt`，忽略 README、documentation 等非输入变更。
+- 发现相关更新时自动创建或更新唯一的 `upstream-update`
+  Issue，列出固定/最新提交、变更文件与 compare 链接，并写入 Actions Job
+  Summary；固定点追平上游输入后自动关闭 Issue。
+- 监控只负责提醒，不自动修改固定点、不自动构建或发布。本地可预演：
+
+```bash
+uv run python sources/check_upstream_updates.py --dry-run
+```
+
 ## 注意事项
 
 1. 本字体通过单一 Regular 400 基础派生全部字重，Thin/Black
@@ -278,8 +297,13 @@ uv run python -m unittest discover -s tests -v
 - [`documentation/variable-font-demo.html`](documentation/variable-font-demo.html)：四家族交互展示与页面自测
 - [`sources/build_simple_variable.py`](sources/build_simple_variable.py)：构建、验证、原子发布、清理与
   provenance 入口
+- [`sources/check_upstream_updates.py`](sources/check_upstream_updates.py)：上游输入更新监控与
+  Issue 追踪
+- [`.github/workflows/upstream-watch.yml`](.github/workflows/upstream-watch.yml)：上游监控定时与手动触发
 - [`tests/test_simple_variable.py`](tests/test_simple_variable.py)：构建、失败保留、UVS/布局/度量/metadata
   校验回归测试
+- [`tests/test_upstream_watch.py`](tests/test_upstream_watch.py)：上游监控路径过滤与
+  Issue 状态回归测试
 - [`sources/fontinfo/`](sources/fontinfo/) · [`licenses/`](licenses/) ·
   [`sources/upstream-inputs.json`](sources/upstream-inputs.json)：固定
   fontinfo、OFL 文本与来源清单
