@@ -15,7 +15,7 @@
 
 ## 固定输入
 
-- `sources/shared` 为 Git submodule，固定到 `7ec49cd9538e205f1f849c9eb747dea8c97ded9f`（2026-12-24 最新 shared）。
+- `sources/shared` 为 Git submodule，固定到 `7ec49cd9538e205f1f849c9eb747dea8c97ded9f`（2026-12-24 最新 shared）；字形与字集来源仅跟随 lxgw 官方 `LxgwWenKai-shared` 子模块更新，不引入外部字形来源，也不把 Mono 专有字形并入普通/GB 字集。
 - `sources/fontinfo/` 与 `licenses/` 保存固定来源的 fontinfo 和 OFL 许可文本；来源 URL、提交与文件 SHA-256 记录在 `sources/upstream-inputs.json`，构建前会校验哈希及 Submodule 提交。
 - 本仓库使用全新本地提交历史，没有配置主仓库远端；原仓库及其中历史证据保持不动。
 

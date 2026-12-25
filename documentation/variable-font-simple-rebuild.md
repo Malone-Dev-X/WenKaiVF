@@ -4,7 +4,7 @@
 
 ## 固定输入与仓库布局
 
-- `sources/shared` 是 Git submodule，固定到 `7ec49cd9538e205f1f849c9eb747dea8c97ded9f`（2026-12-24 最新 shared），包含 `lite`、`gblite`、`fulldiff`、`monolgc` 及对应 OpenType 特性文件。
+- `sources/shared` 是 Git submodule，固定到 `7ec49cd9538e205f1f849c9eb747dea8c97ded9f`（2026-12-24 最新 shared），包含 `lite`、`gblite`、`fulldiff`、`monolgc` 及对应 OpenType 特性文件。字形与字集来源仅跟随 lxgw 官方 `LxgwWenKai-shared` 子模块更新，不引入外部字形来源，也不将 Mono 专有字形并入普通/GB 字集；字集扩充只随上游 shared 更新。
 - `sources/fontinfo/` 保存 WenKai 与 GB 固定提交的 fontinfo plist；`licenses/` 保存三份 OFL 文本。来源 URL、提交与文件 SHA-256 记录在 `sources/upstream-inputs.json`。
 - 构建入口 `sources/build_simple_variable.py` 支持四个家族键：
 
