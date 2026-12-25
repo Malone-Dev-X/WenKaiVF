@@ -123,11 +123,13 @@ python -m http.server 8080 --bind 127.0.0.1
 
 <https://github.com/Malone-Dev-X/WenKaiVF/releases/latest>
 
+GitHub Release 平台会将本地文件名中的 `[wght]` 规范化为 `.wght`，附件名为：
+
 ```text
-WenKaiVF[wght].ttf
-WenKaiMonoVF[wght].ttf
-WenKaiGBVF[wght].ttf
-WenKaiMonoGBVF[wght].ttf
+WenKaiVF.wght.ttf
+WenKaiMonoVF.wght.ttf
+WenKaiGBVF.wght.ttf
+WenKaiMonoGBVF.wght.ttf
 ```
 
 将对应 TTF 安装到系统字体目录即可。输出文件不纳入 Git 跟踪，本地构建时生成于
