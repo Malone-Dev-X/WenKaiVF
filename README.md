@@ -1,36 +1,113 @@
-# WenKai VF / GB
+# WenKai VF / GB · 霞鹜文楷可变字体
 
-独立仓库，使用固定的 Regular 400 基础与单一轮廓变形算法，为 WenKai（文楷）与 WenKai GB 分别构建普通版和 Mono 版单轴 TrueType 可变字体。
+[![许可协议](https://img.shields.io/badge/license-SIL%20OFL%201.1-blue.svg)](licenses/OFL-WenKai.txt)
+[![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](.python-version)
+[![uv](https://img.shields.io/badge/managed%20by-uv-DE5FE9)](pyproject.toml)
+[![fontc](https://img.shields.io/badge/compiler-fontc%202.0.1-00A98F)](https://github.com/googlefonts/fontc)
+
+An open-source variable-font derivative based on LXGW WenKai / LXGW WenKai GB (which are derived from Fontworks' Klee One).  
+一款基于[霞鹜文楷](https://github.com/lxgw/LxgwWenKai)与[霞鹜文楷 GB](https://github.com/lxgw/LxgwWenkaiGB)衍生制作的单轴可变字体，使用 SIL Open Font License 1.1 授权。
+
+> [!NOTE]
+> 本仓库是独立维护的衍生物，**不是 lxgw 官方发布**，也没有配置 GitHub 远端；字形与字集来源只跟随 lxgw 官方 [`LxgwWenKai-shared`](https://github.com/lxgw/LxgwWenKai-Shared) 子模块更新。为遵守 OFL 保留名称条款，输出字体使用新名称 `WenKai VF`、`WenKai Mono VF`、`WenKai GB VF`、`WenKai Mono GB VF`，同时在字体内部保留原始版权与许可归属。
+
+> [!CAUTION]
+> - 根据 [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/) 第 1 条，**禁止单独出售字体文件**（TTF/OTF 等）；如遇到单独售卖本字体或其来源字体的店铺，请不要购买。
+> - 将多款 OFL 字体打包成合集分发属于聚合分发，但购买前请知悉：款项不会流向原作者，也无法获得官方更新或支持。
+> - 本字体不是官方版，不提供官方维护渠道、加字服务、Magisk 模块或主题商店授权证明；如所在单位法务不认可 OFL 1.1，请改用其他可开具授权证明的字体。
+> - 本仓库遵循上游的授权与保留名称规则；关于上游字体的正式声明与许可说明，请以 [lxgw/LxgwWenKai](https://github.com/lxgw/LxgwWenKai) 与 [lxgw/LxgwWenkaiGB](https://github.com/lxgw/LxgwWenkaiGB) 的 README 及 OFL 文本为准。
+
+## 项目简介
+
+霞鹜文楷基于 Fontworks（今 Monotype KK）开源的 [Klee One](https://github.com/fontworks-fonts/Klee) 补全中文字符，霞鹜文楷 GB 则进一步按中国大陆 G 源字形规范调整字形与笔形。本仓库在固定版本的官方 `LxgwWenKai-shared` Regular 400 源数据之上，使用**单一 Regular 400 基础拓扑**重建可变字体：
+
+- 以 Regular 400 为唯一拓扑来源，不替换原字形、不引入外部字形来源；
+- Thin 100 与 Black 900 由同一基础轮廓通过带 miter 限幅的法线笔重变形确定性派生，逐字形施加薄细/字腔安全限幅；
+- 由 `fontc`（默认）或 `fontmake`（可选回退）沿线性 `wght` 轴插值生成 `glyf + gvar` TrueType 可变字体；
+- 同时提供 WenKai、WenKai Mono、WenKai GB、WenKai Mono GB 四个家族，均支持 `wght` **100–900**、默认 **400** 以及九个命名实例。
 
 ## 字体家族
 
-| 输出文件 | 字体名称 | 基础来源 |
-| --- | --- | --- |
-| `fonts/VF/WenKaiVF[wght].ttf` | WenKai VF | `sources/shared/lite` + `fulldiff` |
-| `fonts/VF/WenKaiMonoVF[wght].ttf` | WenKai Mono VF | `lite` + `fulldiff` + `monolgc` |
-| `fonts/VF/WenKaiGBVF[wght].ttf` | WenKai GB VF | `gblite` + `fulldiff` |
-| `fonts/VF/WenKaiMonoGBVF[wght].ttf` | WenKai Mono GB VF | `gblite` + `fulldiff` + `monolgc` |
+| 输出文件 | 字体名称 | 字形数 | Unicode 映射 | 基础来源 |
+| --- | --- | ---: | ---: | --- |
+| `fonts/VF/WenKaiVF[wght].ttf` | WenKai VF | 47,368 | 46,948 | `lite` + `fulldiff` |
+| `fonts/VF/WenKaiMonoVF[wght].ttf` | WenKai Mono VF | 47,481 | 46,968 | `lite` + `fulldiff` + `monolgc` |
+| `fonts/VF/WenKaiGBVF[wght].ttf` | WenKai GB VF | 47,310 | 46,948 | `gblite` + `fulldiff` |
+| `fonts/VF/WenKaiMonoGBVF[wght].ttf` | WenKai Mono GB VF | 47,423 | 46,968 | `gblite` + `fulldiff` + `monolgc` |
 
-四个字体均为 `wght` 100–900、默认 400 的 `glyf + gvar` 可变 TTF，具备完整的九个命名实例：Thin 100、ExtraLight 200、Light 300、Regular 400、Medium 500、SemiBold 600、Bold 700、ExtraBold 800、Black 900。
+四个字体共享相同的九个命名实例：
 
-## 固定输入
+`Thin 100` · `ExtraLight 200` · `Light 300` · `Regular 400` · `Medium 500` · `SemiBold 600` · `Bold 700` · `ExtraBold 800` · `Black 900`
 
-- `sources/shared` 为 Git submodule，固定到 `7ec49cd9538e205f1f849c9eb747dea8c97ded9f`（2026-12-24 最新 shared）；字形与字集来源仅跟随 lxgw 官方 `LxgwWenKai-shared` 子模块更新，不引入外部字形来源，也不把 Mono 专有字形并入普通/GB 字集。
-- `sources/fontinfo/` 与 `licenses/` 保存固定来源的 fontinfo 和 OFL 许可文本；来源 URL、提交与文件 SHA-256 记录在 `sources/upstream-inputs.json`，构建前会校验哈希及 Submodule 提交。
-- 本仓库使用全新本地提交历史，没有配置主仓库远端；原仓库及其中历史证据保持不动。
+生成字体位于被 `.gitignore` 忽略的 `fonts/VF/`；构建报告与 provenance 位于 `sources/build-vf/reports/` 与 `sources/build-vf/simple/`。
 
-## 构建
+## 字汇
 
-依赖与 Python 3.12 由 `pyproject.toml`、`.python-version` 和 `uv.lock` 管理（首次同步需要可用包源，已缓存环境可加 `--offline`）：
+- 完整支持 CJK 统一汉字基本区 `U+4E00–9FFF` 全部 **20,992** 个汉字，以及扩展 A 区 `U+3400–4DBF` 全部 **6,592** 个汉字。
+- 覆盖 GBK 汉字 20,902 个、Big5 汉字 12,935 个；另有上游提供的少量扩展 B–G 区汉字、谚文音节、日文假名、符号、制表符、Powerline 符号等。
+- 普通版与 GB 版统一映射 46,948 个码位；Mono 版额外包含 `monolgc` 的 20 个 Powerline 码位（`U+E0A0–U+E0BF`），映射 46,968 个码位。
+- 支持 Unicode 变体序列（UVS）：`cmap` format 14 包含 `FE00` / `FE01` 两个变体选择子、共 41 个映射（12 default + 29 non-default），用于标点宽度/位置及笔画形态变体。
+- **字集策略**：只跟随 lxgw 官方 `sources/shared` 更新，不引入外部字形来源，也不将 Mono 专有字形并入普通/GB 家族；Ext B–G 极生僻字范围保持与上游一致。
+
+## 特性支持
+
+- **可变轴**：`wght` 100–900，默认 400；`fvar`、`gvar`、`HVAR`、`VVAR`、`STAT` 齐全。
+- **OpenType 布局**：
+  - GSUB：`afrc`、`calt`、`ccmp`、`cpct`、`dlig`、`frac`、`fwid`、`salt`、`subs`、`sups`、`vert`（Mono 家族含 `hwid`，普通/GB 含 `dlig`）
+  - GPOS：普通/GB 含 `chws`、`halt`、`vchw`、`vert`、`vhal`；Mono 家族含 `halt`、`vert`、`vhal`
+  - 脚本：`DFLT`、`bopo`、`grek`、`hani`、`kana`、`latn`
+- **横竖排度量**：`hmtx`、`vhea`、`vmtx`、`OS/2`、`hhea`、`gasp`；竖排 `vert` / `vhal` / `vchw` 特性保留。
+- **元数据与归属**：九个实例名称、轴名称、`STAT`、Mono `meta`（`dlng`/`slng`）、版权/许可/设计者/制造商字段、OFL 保留名称安全。
+- **发布前自动校验**：字形覆盖与结构、`cmap` format 4/12/14、UVS、GSUB/GPOS 脚本与特性结构（含拒绝意外特性/脚本）、横竖排度量、`STAT`、`meta`、九实例化与 100/400/900 全字形几何；全部通过后才原子替换输出。
+
+完整设计、校验范围与实测数据见 [`documentation/variable-font-simple-rebuild.md`](documentation/variable-font-simple-rebuild.md)。
+
+## 字体预览与测试页
+
+本仓库提供无需构建工具的交互展示页 [`documentation/variable-font-demo.html`](documentation/variable-font-demo.html)，并排展示四个家族、九个命名实例、字重/字号/测试文字控件和四套九字重采样格，页面内自测 12 项全通过。
+
+```bash
+# 在仓库根目录启动本地静态服务
+python -m http.server 8080 --bind 127.0.0.1
+# 打开 http://127.0.0.1:8080/documentation/variable-font-demo.html
+```
+
+## 获取字体
+
+### ⅰ. 直接使用
+
+当前仓库已生成四个正式 TTF，位于：
+
+```text
+fonts/VF/WenKaiVF[wght].ttf
+fonts/VF/WenKaiMonoVF[wght].ttf
+fonts/VF/WenKaiGBVF[wght].ttf
+fonts/VF/WenKaiMonoGBVF[wght].ttf
+```
+
+将对应 TTF 安装到系统字体目录即可；许可文本同步位于 `fonts/VF/licenses/`。输出文件由 `.gitignore` 忽略，如需分发或托管，请随附全部许可文件并遵守 OFL 1.1 及保留名称条款。
+
+### ⅱ. 从源代码生成
+
+依赖管理与 Python 3.12 由 `pyproject.toml`、`.python-version`、`uv.lock` 管理：
 
 ```bash
 uv sync
-uv run python sources/build_simple_variable.py
+uv run python sources/build_simple_variable.py --clean-work
 ```
 
-可用 `--family wenkai|wenkai-mono|wenkai-gb|wenkai-mono-gb`（可重复）只构建指定家族。默认编译器为 Rust `fontc`（固定 `fontc==2.0.1`，支持 `--keep-direction --no-production-names`，四家族 A/B 已通过）；`fontmake` 为可选回退，需要先执行 `uv sync --extra fontmake` 再传 `--compiler fontmake`。构建成功前只写临时文件，完成全部校验后才原子替换 `fonts/VF/` 中的 TTF，失败会保留机器报告且不替换已有输出。
+可用 `--family wenkai|wenkai-mono|wenkai-gb|wenkai-mono-gb`（可重复）只构建指定家族。默认编译器为 Rust `fontc 2.0.1`；如需回退 fontmake：
 
-默认保留生成的母版与 designspace 供审计（四家族约 6.5 GiB 磁盘占用）；成功构建后自动清理中间产物可加 `--clean-work`，清理已有中间产物（不重新构建）可加 `--clean-only`。两种清理都会保留 `provenance.json`、机器报告和最终输出，并在报告/provenance 中记录清理结果；`--clean-work` 在构建失败时不会清理中间产物。生成字体、母版、机器报告与 provenance 位于被忽略的 `fonts/VF/` 和 `sources/build-vf/`。
+```bash
+uv sync --extra fontmake
+uv run python sources/build_simple_variable.py --compiler fontmake --clean-work
+```
+
+其他选项：
+
+- `--clean-work`：成功构建并写入报告/provenance 后，删除该家族 base/Thin/Black UFO 与 designspace，保留最终 TTF 与证据。
+- `--clean-only`：不重新构建，清理指定家族已有中间产物。
+- 全部中间产物约占用 6.5 GiB 磁盘，建议清理或使用 `--clean-work`。
 
 回归测试：
 
@@ -38,10 +115,66 @@ uv run python sources/build_simple_variable.py
 uv run python -m unittest discover -s tests -v
 ```
 
-## 文档与演示
+## 固定输入与更新策略
 
-- 设计、算法、校验和实测结果：[`documentation/variable-font-simple-rebuild.md`](documentation/variable-font-simple-rebuild.md)
-- 四家族交互展示与页面自测：[`documentation/variable-font-demo.html`](documentation/variable-font-demo.html)
-- 许可文本：`licenses/OFL-WenKai.txt`、`licenses/OFL-WenKaiGB.txt`、`licenses/OFL-shared.txt`
+- `sources/shared` 为 Git submodule，固定到 `7ec49cd9538e205f1f849c9eb747dea8c97ded9f`（2026-12-24 最新 `LxgwWenKai-shared`）。
+- `sources/fontinfo/` 与 `licenses/` 保存固定提交的 fontinfo 和 OFL 文本；来源 URL、提交与文件 SHA-256 记录在 `sources/upstream-inputs.json`，构建前会校验哈希及子模块提交。
+- 更新字集或字形时，只更新 `sources/shared` 到新的 lxgw 官方提交，并同步固定 fontinfo/许可元数据，随后重新全量构建、A/B 校验与独立审计。
+- 本仓库为全新本地提交历史，主仓库没有配置远端，原历史仓库及其中证据保持不动。
 
-输出主名称不含 OFL 保留名称（霞鹜、霞鶩、落霞孤鹜、落霞孤鶩、LXGW），字体内部保留原始版权与许可归属字段，输出目录同步分发全部许可文本。构建发布前自动校验 `fvar`/`gvar`/`HVAR`/`VVAR`、cmap format 4/12/14（含 UVS）、GSUB/GPOS 脚本与特性结构、横竖排度量、`STAT`/`meta` 及命名/许可字段，详见设计文档的「校验范围」与「特性支持清单」。
+## 注意事项
+
+1. 本字体通过单一 Regular 400 基础派生全部字重，Thin/Black 是算法变形结果，不追求与上游静态 Light/Medium 或臻楷 700 逐点一致；900 字重对密集字形施加了字腔/稀疏度限幅，实际逐字偏移记录在机器报告与 provenance 中。
+2. 输出为 TrueType 可变 TTF（`glyf + gvar`），不是 CFF2/OTF；不含 TrueType hinting，不包含上游未提供的 `mark`/`mkmk`、Nerd 图标或编程连字特性。
+3. 字集完整覆盖 CJK 基本区与扩展 A 区，但扩展 B–G 仅包含上游已有部分，极生僻字缺字随上游范围，不接受额外加字请求。
+4. `fontc` 每次构建会更新 `head.modified`，实例内部 nameID 顺序也可能变化，因此重建间 SHA-256/大小可能存在极小字节差异；语义与校验结果保持一致。
+5. 上游完整版的字形风格、修订与授权声明请参考 [霞鹜文楷](https://github.com/lxgw/LxgwWenKai#注意事项) 与 [霞鹜文楷 GB](https://github.com/lxgw/LxgwWenkaiGB#注意事项)。
+
+## 授权信息
+
+本项目衍生的源字体采用 [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/) 授权，原始来源为 Fontworks（今 [Monotype KK](https://en.fontworks.co.jp/)）的开源字体 [Klee One](https://github.com/fontworks-fonts/Klee)。OFL 文本见：
+
+- [`licenses/OFL-WenKai.txt`](licenses/OFL-WenKai.txt)
+- [`licenses/OFL-WenKaiGB.txt`](licenses/OFL-WenKaiGB.txt)
+- [`licenses/OFL-shared.txt`](licenses/OFL-shared.txt)
+
+### 许可
+
+- 本字体可供个人或企业自由使用，包括商业用途，无需付费或另行知会。
+- 可以自由传播、安装、嵌入、与软件捆绑再分发或一并销售；再分发时须附带完整的 OFL 许可文本与版权声明。
+- 可以自由修改、制作衍生字体；衍生字体也必须以 SIL Open Font License 1.1 授权，并遵守许可条款。
+
+### 限制与保留名称
+
+- 根据 OFL 1.1 第 1 条，**禁止单独出售字体文件**。
+- 根据 OFL 1.1 第 3 条，未经版权方明确书面授权，衍生字体名称不得使用保留名称。上方来源字体的保留名称为：**霞鹜**（**霞鶩**）、**落霞孤鹜**（**落霞孤鶩**）、**LXGW**。
+- 本仓库输出使用 `WenKai VF` / `WenKai Mono VF` / `WenKai GB VF` / `WenKai Mono GB VF` 等新名称，不在主名称中使用上述保留名称；字体内部保留原始版权、许可与设计者归属字段。
+- 根据 OFL 1.1 第 4 条，未经作者明确书面授权，衍生字体不得以作者名义推广或背书。
+- 根据 OFL 1.1 第 5 条，不得以 OFL 1.1 以外的许可发行，也不得与可能造成许可冲突的字体混合到同一字体文件中。
+- 关于上游保留名称、合集销售、主题商店等完整说明，以 lxgw 官方 README 的「授权信息」章节为准：[LXGW WenKai 授权信息](https://github.com/lxgw/LxgwWenKai#授权信息) · [LXGW WenKai GB 授权信息](https://github.com/lxgw/LxgwWenkaiGB#授权信息)。
+
+## 鸣谢
+
+- [Fontworks Inc.（今 Monotype KK）](https://en.fontworks.co.jp/) 提供原始开源字体 [Klee One](https://github.com/fontworks-fonts/Klee)；
+- [lxgw](https://github.com/lxgw) 制作并提供霞鹜文楷、霞鹜文楷 GB 及 `LxgwWenKai-shared` 源数据；
+- 上游 README 所列的原始字体设计师、字形贡献者、反馈者与测试者；
+- [Iosevka](https://github.com/be5invis/Iosevka) / [Nerd-Fonts](https://github.com/ryanoasis/nerd-fonts) 提供等宽字体的 Powerline 符号；
+- [zi2zi_pytorch](https://github.com/EuphoriaYan/zi2zi-pytorch)、[思源宋体](https://github.com/adobe-fonts/source-han-serif)、[思源黑体](https://github.com/adobe-fonts/source-han-sans)、[煮豆黑体](https://github.com/Buernia/Zhudou-Sans)、[Noto Emoji](https://github.com/googlefonts/noto-emoji)、[Ysabeau Office](https://github.com/CatharsisFonts/Ysabeau) 等上游鸣谢项目；
+- Google Fonts [fontc / fontations](https://github.com/googlefonts/fontc)、[fontmake](https://github.com/googlefonts/fontmake)、[fontTools](https://github.com/fonttools/fonttools) 等构建工具。
+
+## 上游与相关项目
+
+- [霞鹜文楷 / LXGW WenKai](https://github.com/lxgw/LxgwWenKai) · [轻便版](https://github.com/lxgw/LxgwWenKai-Lite) · [屏幕阅读版](https://github.com/lxgw/LxgwWenKai-Screen) · [TC 繁体版](https://github.com/lxgw/LxgwWenKaiTC) · [KR 韩文版](https://github.com/lxgw/LxgwWenkaiKR)
+- [霞鹜文楷 GB / LXGW WenKai GB](https://github.com/lxgw/LxgwWenkaiGB) · [轻便版](https://github.com/lxgw/LxgwWenKaiGB-Lite)
+- [霞鹜文楷共享源数据 / LxgwWenKai-shared](https://github.com/lxgw/LxgwWenKai-Shared)
+- lxgw 开源字体组织：[github.com/lxgw](https://github.com/lxgw)
+
+## 文档与仓库结构
+
+- [`documentation/variable-font-simple-rebuild.md`](documentation/variable-font-simple-rebuild.md)：方案、算法、校验范围、特性支持清单、实测结果与 fontc A/B 记录
+- [`documentation/variable-font-demo.html`](documentation/variable-font-demo.html)：四家族交互展示与页面自测
+- [`sources/build_simple_variable.py`](sources/build_simple_variable.py)：构建、验证、原子发布、清理与 provenance 入口
+- [`tests/test_simple_variable.py`](tests/test_simple_variable.py)：构建、失败保留、UVS/布局/度量/metadata 校验回归测试
+- [`sources/fontinfo/`](sources/fontinfo/) · [`licenses/`](licenses/) · [`sources/upstream-inputs.json`](sources/upstream-inputs.json)：固定 fontinfo、OFL 文本与来源清单
+
+本仓库未配置远端、未推送；如需公开发布，请自行配置仓库并保留全部版权/许可文件及 OFL 条款。
