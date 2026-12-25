@@ -179,13 +179,12 @@ uv run python -m unittest discover -s tests -v
   `sources/upstream-inputs.json`，构建前会校验哈希及子模块提交。
 - 更新字集或字形时，只更新 `sources/shared` 到新的 lxgw 官方提交，并同步固定
   fontinfo/许可元数据，随后重新全量构建、A/B 校验与独立审计。
-- 本仓库为独立维护的 Git
-  仓库：<https://github.com/Malone-Dev-X/WenKaiVF>；原历史仓库及其中证据保持不动。
+- 本仓库为独立维护的 Git 仓库：<https://github.com/Malone-Dev-X/WenKaiVF>。
 
 ## 注意事项
 
 1. 本字体通过单一 Regular 400 基础派生全部字重，Thin/Black
-   是算法变形结果，不追求与上游静态 Light/Medium 或臻楷 700 逐点一致；900
+   是算法变形结果，不追求与上游静态 Light/Medium 逐点一致；900
    字重对密集字形施加了字腔/稀疏度限幅，实际逐字偏移记录在机器报告与 provenance
    中。
 2. 输出为 TrueType 可变 TTF（`glyf + gvar`），不是 CFF2/OTF；不含 TrueType

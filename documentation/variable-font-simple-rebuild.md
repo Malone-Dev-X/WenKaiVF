@@ -3,7 +3,7 @@
 本仓库以单一 Regular 400 轮廓为基础，为 WenKai 与 WenKai GB 各自派生普通版和
 Mono 版单轴 `wght` 100–900 可变字体。算法只从固定 Regular 基础轮廓生成 Thin 100
 与 Black 900 兼容母版，由默认编译器 `fontc`（可选回退
-`fontmake`）插值生成完整可变字体；不复用旧四母版几何、臻楷轮廓或旧端点误差预算。
+`fontmake`）插值生成完整可变字体。
 
 ## 固定输入与仓库布局
 
@@ -26,7 +26,7 @@ Mono 版单轴 `wght` 100–900 可变字体。算法只从固定 Regular 基础
 | `wenkai-mono-gb` | WenKai Mono GB VF | 上述 + `monolgc` + `features_mono.fea` | `fonts/VF/WenKaiMonoGBVF[wght].ttf` |
 
 - 本仓库为独立维护的 Git
-  仓库（<https://github.com/Malone-Dev-X/WenKaiVF>），原历史仓库保持不动；克隆时使用
+  仓库（<https://github.com/Malone-Dev-X/WenKaiVF>）；克隆时使用
   `--recurse-submodules`。
 
 ## 方案与实现
@@ -158,7 +158,7 @@ UVS：四个输出的 `cmap` format 14 均包含 `FE00`/`FE01` 两个变体选�
 个有效映射（12 default + 29 non-default），与 `public.unicodeVariationSequences`
 源、fontmake 基线及 fontc A/B 输出逐项一致。
 
-本次 `sources/shared` 相比旧快照包含 2026-12-20 至 12-24 的
+当前固定的 `sources/shared` 包含 2026-12-20 至 12-24 的
 `lite`、`gblite`、`fulldiff` 字形调整；GB 两个家族使用 `gblite` 输入并按 GB
 fontinfo/OFL 许可构建。四个文件合计约 241.57 MiB，默认 fontc 顺序全量构建约 45.9
 分钟（本机 Windows 实测；fontmake 基线为 241.63 MiB / 65.6 分钟）。
@@ -212,8 +212,8 @@ A/B（`--clean-work`），四个输出均通过同一套完整校验。初次测
   版权与许可归属字段；构建成功将
   `licenses/OFL-WenKai.txt`、`licenses/OFL-WenKaiGB.txt`、`licenses/OFL-shared.txt`
   复制到 `fonts/VF/licenses/`。
-- 新派生字体未使用臻楷轮廓；GB 家族使用共享仓库的 `gblite` 输入，并按对应 GB
-  fontinfo 与许可构建。
+- 新派生字体只使用 lxgw shared 输入；GB 家族使用共享仓库的 `gblite`
+  输入，并按对应 GB fontinfo 与许可构建。
 
 ## HTML 展示与测试页
 
