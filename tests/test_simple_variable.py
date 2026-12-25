@@ -100,12 +100,7 @@ class SimpleVariableTests(unittest.TestCase):
             (folder / 'features_mono.fea').write_text(feature_text, encoding='utf-8')
 
         fulldiff = self.root / 'fulldiff.ufo'
-        make_font(
-            fulldiff,
-            'Regular',
-            900,
-            [('.notdef', None), ('A', ord('A')), ('B', ord('B')), ('extra', 0x20000)],
-        )
+        make_font(fulldiff, 'Regular', 900, [('.notdef', None), ('A', ord('A')), ('B', ord('B')), ('extra', 0x20000)])
         zip_ufo(fulldiff, shared / 'fulldiff' / 'Regular.ufoz')
 
         (shared / 'monolgc').mkdir(parents=True)
@@ -301,6 +296,69 @@ class SimpleVariableTests(unittest.TestCase):
             )
             with instantiateVariableFont(font, {'wght': 400}) as instance:
                 self.assertEqual(set(instance.getGlyphSet().keys()), {'.notdef', 'A', 'B', 'extra'})
+
+    def test_validation_rejects_feature_cmap_meta_metric_and_stat_drift(self):
+        self.assertTrue(simple.build_family(self.root, 'wenkai', verbose=False))
+        output = self.root / 'fonts/VF/WenKaiVF[wght].ttf'
+        base_path = self.root / 'sources/build-vf/simple/wenkai/LXGWWenKai-base-Regular.ufo'
+        base_metrics = simple._collect_base_metrics(base_path)
+
+        with TTFont(output) as font:
+            errors = []
+            simple._check_cmap_subtables(font, base_metrics, errors)
+            self.assertEqual(errors, [])
+            next(table for table in font['cmap'].tables if table.format == 4).cmap[0x41] = 'B'
+            errors = []
+            simple._check_cmap_subtables(font, base_metrics, errors)
+            self.assertTrue(any('format 4' in message for message in errors), errors)
+
+        with TTFont(output) as font:
+            next(table for table in font['cmap'].tables if table.format == 14).uvsDict[0xFE00] = [(0x41, 'A')]
+            errors = []
+            simple._check_uvs(font, base_metrics, errors)
+            self.assertTrue(any('UVS mapping differs' in message for message in errors), errors)
+
+        with TTFont(output) as font:
+            next(
+                record for record in font['GSUB'].table.FeatureList.FeatureRecord if record.FeatureTag == 'salt'
+            ).FeatureTag = 'xxxx'
+            font['GPOS'].table.ScriptList.ScriptRecord[0].ScriptTag = 'zzzz'
+            errors = []
+            simple._check_layout(font, base_metrics, errors)
+            joined = '; '.join(errors)
+            self.assertIn('missing', joined)
+            self.assertIn('unexpected scripts', joined)
+            self.assertIn('unexpected features', joined)
+
+        with TTFont(output) as font:
+            errors = []
+            simple._check_meta(font, {**base_metrics, 'meta': {'dlng': 'Latn'}}, errors)
+            self.assertTrue(any('meta table differs' in message for message in errors), errors)
+
+        with TTFont(output) as font:
+            font['vhea'].ascent = 0
+            font['vmtx'].metrics['A'] = (999, 0)
+            errors = []
+            simple._check_vertical(font, base_metrics, errors)
+            joined = '; '.join(errors)
+            self.assertIn('vhea_ascent mismatch', joined)
+            self.assertIn('vmtx advance mismatch', joined)
+
+        with TTFont(output) as font:
+            font['STAT'].table.DesignAxisRecord.Axis[0].AxisTag = 'wdth'
+            font['STAT'].table.AxisValueCount = 1
+            errors = []
+            simple._check_stat(font, errors)
+            joined = '; '.join(errors)
+            self.assertIn('STAT axis tags', joined)
+            self.assertIn('STAT AxisValue count mismatch', joined)
+
+        missing_table = self.root / 'missing-stat.ttf'
+        with TTFont(output) as font:
+            del font['STAT']
+            font.save(missing_table)
+        with self.assertRaisesRegex(ValueError, 'lacks required tables.*STAT'):
+            simple._validate_compiled(missing_table, base_metrics, {})
 
     @unittest.skipUnless(importlib.util.find_spec('fontmake'), 'fontmake optional extra not installed')
     def test_fontmake_fallback_when_optional_extra_installed(self):

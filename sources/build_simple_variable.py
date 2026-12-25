@@ -790,8 +790,11 @@ def _check_layout(font: Any, base_metrics: dict[str, Any], errors: list[str]) ->
         script_records = getattr(getattr(table, 'ScriptList', None), 'ScriptRecord', None) or []
         script_tags = {record.ScriptTag for record in script_records}
         missing_scripts = sorted(expected_scripts - script_tags)
+        unexpected_scripts = sorted(script_tags - expected_scripts)
         if missing_scripts:
             errors.append(f'{table_tag} missing scripts: {missing_scripts}')
+        if unexpected_scripts:
+            errors.append(f'{table_tag} has unexpected scripts: {unexpected_scripts}')
         accessible_tags: set[str] = set()
         for script_record in script_records:
             script = script_record.Script
@@ -813,16 +816,20 @@ def _check_layout(font: Any, base_metrics: dict[str, Any], errors: list[str]) ->
             errors.append(f'{table_tag} features not reachable from any script: {unattached}')
         summary[table_tag] = dict(
             scripts=sorted(script_tags),
+            unexpected_scripts=unexpected_scripts,
             features=sorted(feature_tags),
             lookup_count=len(lookup_list),
             lookup_types=sorted({lookup.LookupType for lookup in lookup_list}),
         )
     missing_tags = sorted(expected_tags - actual_tags)
+    unexpected_tags = sorted(actual_tags - expected_tags)
     if missing_tags:
         errors.append(f'compiled layout features missing from GSUB/GPOS: {missing_tags}')
+    if unexpected_tags:
+        errors.append(f'compiled layout has unexpected features: {unexpected_tags}')
     summary['expected_scripts'] = sorted(expected_scripts)
     summary['expected_features'] = sorted(expected_tags)
-    summary['unexpected_features'] = sorted(actual_tags - expected_tags)
+    summary['unexpected_features'] = unexpected_tags
     return summary
 
 

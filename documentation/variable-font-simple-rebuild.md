@@ -35,7 +35,7 @@
 - 必需表齐全（`GSUB`/`GPOS`/`HVAR`/`VVAR`/`STAT`/`vhea`/`vmtx`/`gasp` 等），默认 `OS/2.usWeightClass` 为 400；原始版权、许可与许可 URL 的 nameID 0/13/14 存在，主名称字段不含 OFL 保留名称 `霞鹜`、`霞鶩`、`落霞孤鹜`、`落霞孤鶩`、`LXGW`。
 - 在 100、200、300、400、500、600、700、800、900 九个位置实际实例化，逐一核对完整字形覆盖、`cmap`、`hmtx` 字宽、`vmtx` 字高、合法空白和 unitsPerEm；`vhea`/`hhea`/OS/2 typo 度量与源 fontinfo 一致，`vmtx` 字高逐字形对照基础 glyph height。
 - 核对 `cmap` format 4（BMP 子集）与 format 12（完整映射）各子表与基础映射逐项一致；核对 format 14 Unicode 变体序列（UVS）：从基础 `public.unicodeVariationSequences` 读取选择子/码位/目标字形，解析编译结果的 DefaultUVS 与 NonDefaultUVS 后逐项比对；当前源与四个输出均为 `FE00`/`FE01` 两个选择子、41 个映射（12 个 default、29 个 non-default）。
-- 核对 GSUB/GPOS 布局结构：从 `features.fea` 解析 `languagesystem` 脚本与顶层 feature 标签，确认输出脚本/特性覆盖完整且无意外特性；每个 feature 至少引用一个有效 lookup、每个 lookup 有子表、每个脚本引用的 FeatureIndex 有效且特性可从脚本到达；报告记录各表脚本、特性、lookup 数量与类型。当前四家族 GSUB 均为 11 个标签（Mono 含 `hwid`），GPOS 普通/GB 为 5 个、Mono 两个家族为 3 个；脚本 `DFLT`/`bopo`/`grek`/`hani`/`kana`/`latn`，fontc 与 fontmake 的 GSUB 语义 XML 一致，Mono GPOS 完全一致，普通版/GB 的 `vchw` PairPos 仅类编号重排且 500 组有效 pair adjustment 逐一核对相同。
+- 核对 GSUB/GPOS 布局结构：从 `features.fea` 解析 `languagesystem` 脚本与顶层 feature 标签，确认输出脚本/特性覆盖完整且无意外特性或脚本；每个 feature 至少引用一个有效 lookup、每个 lookup 有子表、每个脚本引用的 FeatureIndex 有效且特性可从脚本到达；报告记录各表脚本、特性、lookup 数量与类型。当前四家族 GSUB 均为 11 个标签（Mono 含 `hwid`），GPOS 普通/GB 为 5 个、Mono 两个家族为 3 个；脚本 `DFLT`/`bopo`/`grek`/`hani`/`kana`/`latn`，fontc 与 fontmake 的 GSUB 语义 XML 一致，Mono GPOS 完全一致，普通版/GB 的 `vchw` PairPos 仅类编号重排且 500 组有效 pair adjustment 逐一核对相同。
 - 核对 `meta` 表存在性与键值：Mono 两个家族匹配源 `public.openTypeMeta` 的 `dlng: Latn,Hant`、`slng: Latn,Hant,ja,el,Cyrl`；普通版与 GB 与源一致无 `meta` 表。
 - 在 100、400、900 端点对全部非退化字形检查有向面积符号与相对基础面积比例；400 接近原基础，100 缩小、900 增大且无反转/塌陷；九个采样位置抽样字形面积随字重严格递增。
 - 每个派生字形相对基础字形的轮廓数、点数、点类型、组件、字宽、编码和锚点结构摘要完全一致。
