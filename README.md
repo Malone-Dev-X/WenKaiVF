@@ -1,4 +1,4 @@
-# WenKai VF / GB · 霞鹜文楷可变字体
+# WenKai VF / GB · 文楷可变字体
 
 [![许可协议](https://img.shields.io/badge/license-SIL%20OFL%201.1-blue.svg)](licenses/OFL-WenKai.txt)
 [![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](.python-version)
@@ -9,7 +9,7 @@ An open-source variable-font derivative based on LXGW WenKai / LXGW WenKai GB (w
 一款基于[霞鹜文楷](https://github.com/lxgw/LxgwWenKai)与[霞鹜文楷 GB](https://github.com/lxgw/LxgwWenkaiGB)衍生制作的单轴可变字体，使用 SIL Open Font License 1.1 授权。
 
 > [!NOTE]
-> 本仓库是独立维护的衍生物，**不是 lxgw 官方发布**，也没有配置 GitHub 远端；字形与字集来源只跟随 lxgw 官方 [`LxgwWenKai-shared`](https://github.com/lxgw/LxgwWenKai-Shared) 子模块更新。为遵守 OFL 保留名称条款，输出字体使用新名称 `WenKai VF`、`WenKai Mono VF`、`WenKai GB VF`、`WenKai Mono GB VF`，同时在字体内部保留原始版权与许可归属。
+> 本仓库是独立维护的衍生物，**不是 lxgw 官方发布**，也没有配置 GitHub 远端；字形与字集来源只跟随 lxgw 官方 [`LxgwWenKai-shared`](https://github.com/lxgw/LxgwWenKai-Shared) 子模块更新。为遵守 OFL 保留名称条款，输出字体使用新名称 `WenKai VF`、`WenKai Mono VF`、`WenKai GB VF`、`WenKai Mono GB VF`，同时在字体内部保留原始版权与许可归属。「霞鹜文楷」「霞鹜文楷 GB」等上游名称仅用于说明来源，不作为本仓库字体名称或品牌使用。
 
 > [!CAUTION]
 > - 根据 [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/) 第 1 条，**禁止单独出售字体文件**（TTF/OTF 等）；如遇到单独售卖本字体或其来源字体的店铺，请不要购买。
@@ -132,7 +132,7 @@ uv run python -m unittest discover -s tests -v
 
 ## 授权信息
 
-本项目衍生的源字体采用 [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/) 授权，原始来源为 Fontworks（今 [Monotype KK](https://en.fontworks.co.jp/)）的开源字体 [Klee One](https://github.com/fontworks-fonts/Klee)。OFL 文本见：
+本项目衍生的源字体采用 [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/) 授权，原始来源为 Fontworks（今 [Monotype KK](https://en.fontworks.co.jp/)）的开源字体 [Klee One](https://github.com/fontworks-fonts/Klee)；Klee 是 Fontworks 的商标。OFL 文本见：
 
 - [`licenses/OFL-WenKai.txt`](licenses/OFL-WenKai.txt)
 - [`licenses/OFL-WenKaiGB.txt`](licenses/OFL-WenKaiGB.txt)
