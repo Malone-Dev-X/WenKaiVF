@@ -5,6 +5,7 @@ exclude = [
     "fonts/**",
     ".venv/**",
 ]
-# Chinese README/documentation paragraphs are intentionally single-line;
-# keep structural Markdown linting while allowing long CJK lines.
-disable = ["MD013"]
+[MD013]
+line-length = 80
+reflow = true
+cjk-soft-break = "join"

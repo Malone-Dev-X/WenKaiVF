@@ -1,11 +1,21 @@
 # 简化单基础可变文楷重建（WenKai / GB 四家族）
 
-本仓库以单一 Regular 400 轮廓为基础，为 WenKai 与 WenKai GB 各自派生普通版和 Mono 版单轴 `wght` 100–900 可变字体。算法只从固定 Regular 基础轮廓生成 Thin 100 与 Black 900 兼容母版，由默认编译器 `fontc`（可选回退 `fontmake`）插值生成完整可变字体；不复用旧四母版几何、臻楷轮廓或旧端点误差预算。
+本仓库以单一 Regular 400 轮廓为基础，为 WenKai 与 WenKai GB 各自派生普通版和
+Mono 版单轴 `wght` 100–900 可变字体。算法只从固定 Regular 基础轮廓生成 Thin 100
+与 Black 900 兼容母版，由默认编译器 `fontc`（可选回退
+`fontmake`）插值生成完整可变字体；不复用旧四母版几何、臻楷轮廓或旧端点误差预算。
 
 ## 固定输入与仓库布局
 
-- `sources/shared` 是 Git submodule，固定到 `7ec49cd9538e205f1f849c9eb747dea8c97ded9f`（2026-12-24 最新 shared），包含 `lite`、`gblite`、`fulldiff`、`monolgc` 及对应 OpenType 特性文件。字形与字集来源仅跟随 lxgw 官方 `LxgwWenKai-shared` 子模块更新，不引入外部字形来源，也不将 Mono 专有字形并入普通/GB 字集；字集扩充只随上游 shared 更新。
-- `sources/fontinfo/` 保存 WenKai 与 GB 固定提交的 fontinfo plist；`licenses/` 保存三份 OFL 文本。来源 URL、提交与文件 SHA-256 记录在 `sources/upstream-inputs.json`。
+- `sources/shared` 是 Git submodule，固定到
+  `7ec49cd9538e205f1f849c9eb747dea8c97ded9f`（2026-12-24 最新 shared），包含
+  `lite`、`gblite`、`fulldiff`、`monolgc` 及对应 OpenType
+  特性文件。字形与字集来源仅跟随 lxgw 官方 `LxgwWenKai-shared`
+  子模块更新，不引入外部字形来源，也不将 Mono 专有字形并入普通/GB
+  字集；字集扩充只随上游 shared 更新。
+- `sources/fontinfo/` 保存 WenKai 与 GB 固定提交的 fontinfo plist；`licenses/`
+  保存三份 OFL 文本。来源 URL、提交与文件 SHA-256 记录在
+  `sources/upstream-inputs.json`。
 - 构建入口 `sources/build_simple_variable.py` 支持四个家族键：
 
 | 家族键 | 字体名称 | 基础来源 | 输出 |
@@ -19,43 +29,112 @@
 
 ## 方案与实现
 
-- Regular 400 是唯一拓扑来源，保持轮廓不变；全部字形、cmap、布局、字宽与合法空白语义来自该基础。
-- Thin 100 与 Black 900 由同一基础轮廓通过确定性、带 miter 限幅的法线笔重变形生成；偏移为 Thin `-15`、Regular `0`、Black `+30` 字体单位，沿 `wght` 轴线性插值并登记九个命名实例：Thin 100、ExtraLight 200、Light 300、Regular 400、Medium 500、SemiBold 600、Bold 700、ExtraBold 800、Black 900。
-- Thin 100 对每个非组件字形执行逐字形安全限幅：以基础有向面积的 20% 为下限二分偏移，避免极细符号和中宫塌陷或反向。
-- Black 900 对每个非组件字形执行稀疏度/字腔限幅：按轮廓数量限制名义偏移为 `min(30, 8 + 108 / 轮廓数)`，并二分保证每个字腔保留至少 20% 基础面积，避免密集字形笔画粘连。实际逐字偏移保存在机器报告与 provenance。
-- 基础 UFO 清理 Glyphs 导出的 `com.github.googlei18n.ufo2ft.*` / `com.schriftgestaltung.*` 元数据，并写入 `com.github.googlei18n.cu2qu.curve_type = quadratic`，避免 Mono 预处理时重写轮廓。
-- 每个家族生成 Thin / Regular / Black 三个兼容母版与 designspace。默认使用 Rust 编译器 `fontc 2.0.1`（`--keep-direction --no-production-names`，避免 Mono 字形名被生产名归一化，输出 TrueType 可变 TTF）；可用 `--compiler fontmake` 回退到 `fontmake -o variable --keep-overlaps --keep-direction --check-compatibility --no-production-names`（需先执行 `uv sync --extra fontmake`，并默认优化 `gvar`）。两种编译器都必须通过同一套完整输出校验，并在机器报告/provenance 中记录实际编译器、命令与工具版本。
-- 构建前校验 `sources/upstream-inputs.json` 中固定输入的 SHA-256，以及 `sources/shared` 当前提交与固定提交一致；准备、生成、编译、验证各阶段前后重新核对基础输入哈希，防止输入变化。
+- Regular 400
+  是唯一拓扑来源，保持轮廓不变；全部字形、cmap、布局、字宽与合法空白语义来自该基础。
+- Thin 100 与 Black 900 由同一基础轮廓通过确定性、带 miter
+  限幅的法线笔重变形生成；偏移为 Thin `-15`、Regular `0`、Black `+30`
+  字体单位，沿 `wght` 轴线性插值并登记九个命名实例：Thin 100、ExtraLight
+  200、Light 300、Regular 400、Medium 500、SemiBold 600、Bold 700、ExtraBold
+  800、Black 900。
+- Thin 100 对每个非组件字形执行逐字形安全限幅：以基础有向面积的 20%
+  为下限二分偏移，避免极细符号和中宫塌陷或反向。
+- Black 900 对每个非组件字形执行稀疏度/字腔限幅：按轮廓数量限制名义偏移为
+  `min(30, 8 + 108 / 轮廓数)`，并二分保证每个字腔保留至少 20%
+  基础面积，避免密集字形笔画粘连。实际逐字偏移保存在机器报告与 provenance。
+- 基础 UFO 清理 Glyphs 导出的 `com.github.googlei18n.ufo2ft.*` /
+  `com.schriftgestaltung.*` 元数据，并写入
+  `com.github.googlei18n.cu2qu.curve_type = quadratic`，避免 Mono
+  预处理时重写轮廓。
+- 每个家族生成 Thin / Regular / Black 三个兼容母版与 designspace。默认使用 Rust
+  编译器 `fontc 2.0.1`（`--keep-direction --no-production-names`，避免 Mono
+  字形名被生产名归一化，输出 TrueType 可变 TTF）；可用 `--compiler fontmake`
+  回退到
+  `fontmake -o variable --keep-overlaps --keep-direction --check-compatibility --no-production-names`（需先执行
+  `uv sync --extra fontmake`，并默认优化
+  `gvar`）。两种编译器都必须通过同一套完整输出校验，并在机器报告/provenance
+  中记录实际编译器、命令与工具版本。
+- 构建前校验 `sources/upstream-inputs.json` 中固定输入的 SHA-256，以及
+  `sources/shared`
+  当前提交与固定提交一致；准备、生成、编译、验证各阶段前后重新核对基础输入哈希，防止输入变化。
 
 ## 校验范围
 
 `sources/build_simple_variable.py` 在发布前核对：
 
-- 输出仅含 `wght` 轴（100–900，默认 400），轴名称可解析，`fvar` 恰有九个命名实例且坐标正确；`STAT` 轴标签与 `fvar` 一致、轴/回退名称可解析、`AxisValue` 计数与记录一致。
-- 必需表齐全（`GSUB`/`GPOS`/`HVAR`/`VVAR`/`STAT`/`vhea`/`vmtx`/`gasp` 等），默认 `OS/2.usWeightClass` 为 400；原始版权、许可与许可 URL 的 nameID 0/13/14 存在，主名称字段不含 OFL 保留名称 `霞鹜`、`霞鶩`、`落霞孤鹜`、`落霞孤鶩`、`LXGW`。
-- 在 100、200、300、400、500、600、700、800、900 九个位置实际实例化，逐一核对完整字形覆盖、`cmap`、`hmtx` 字宽、`vmtx` 字高、合法空白和 unitsPerEm；`vhea`/`hhea`/OS/2 typo 度量与源 fontinfo 一致，`vmtx` 字高逐字形对照基础 glyph height。
-- 核对 `cmap` format 4（BMP 子集）与 format 12（完整映射）各子表与基础映射逐项一致；核对 format 14 Unicode 变体序列（UVS）：从基础 `public.unicodeVariationSequences` 读取选择子/码位/目标字形，解析编译结果的 DefaultUVS 与 NonDefaultUVS 后逐项比对；当前源与四个输出均为 `FE00`/`FE01` 两个选择子、41 个映射（12 个 default、29 个 non-default）。
-- 核对 GSUB/GPOS 布局结构：从 `features.fea` 解析 `languagesystem` 脚本与顶层 feature 标签，确认输出脚本/特性覆盖完整且无意外特性或脚本；每个 feature 至少引用一个有效 lookup、每个 lookup 有子表、每个脚本引用的 FeatureIndex 有效且特性可从脚本到达；报告记录各表脚本、特性、lookup 数量与类型。当前四家族 GSUB 均为 11 个标签（Mono 含 `hwid`），GPOS 普通/GB 为 5 个、Mono 两个家族为 3 个；脚本 `DFLT`/`bopo`/`grek`/`hani`/`kana`/`latn`，fontc 与 fontmake 的 GSUB 语义 XML 一致，Mono GPOS 完全一致，普通版/GB 的 `vchw` PairPos 仅类编号重排且 500 组有效 pair adjustment 逐一核对相同。
-- 核对 `meta` 表存在性与键值：Mono 两个家族匹配源 `public.openTypeMeta` 的 `dlng: Latn,Hant`、`slng: Latn,Hant,ja,el,Cyrl`；普通版与 GB 与源一致无 `meta` 表。
-- 在 100、400、900 端点对全部非退化字形检查有向面积符号与相对基础面积比例；400 接近原基础，100 缩小、900 增大且无反转/塌陷；九个采样位置抽样字形面积随字重严格递增。
+- 输出仅含 `wght` 轴（100–900，默认 400），轴名称可解析，`fvar`
+  恰有九个命名实例且坐标正确；`STAT` 轴标签与 `fvar`
+  一致、轴/回退名称可解析、`AxisValue` 计数与记录一致。
+- 必需表齐全（`GSUB`/`GPOS`/`HVAR`/`VVAR`/`STAT`/`vhea`/`vmtx`/`gasp` 等），默认
+  `OS/2.usWeightClass` 为 400；原始版权、许可与许可 URL 的 nameID 0/13/14
+  存在，主名称字段不含 OFL 保留名称
+  `霞鹜`、`霞鶩`、`落霞孤鹜`、`落霞孤鶩`、`LXGW`。
+- 在 100、200、300、400、500、600、700、800、900
+  九个位置实际实例化，逐一核对完整字形覆盖、`cmap`、`hmtx` 字宽、`vmtx`
+  字高、合法空白和 unitsPerEm；`vhea`/`hhea`/OS/2 typo 度量与源 fontinfo
+  一致，`vmtx` 字高逐字形对照基础 glyph height。
+- 核对 `cmap` format 4（BMP 子集）与 format
+  12（完整映射）各子表与基础映射逐项一致；核对 format 14 Unicode
+  变体序列（UVS）：从基础 `public.unicodeVariationSequences`
+  读取选择子/码位/目标字形，解析编译结果的 DefaultUVS 与 NonDefaultUVS
+  后逐项比对；当前源与四个输出均为 `FE00`/`FE01` 两个选择子、41 个映射（12 个
+  default、29 个 non-default）。
+- 核对 GSUB/GPOS 布局结构：从 `features.fea` 解析 `languagesystem` 脚本与顶层
+  feature 标签，确认输出脚本/特性覆盖完整且无意外特性或脚本；每个 feature
+  至少引用一个有效 lookup、每个 lookup 有子表、每个脚本引用的 FeatureIndex
+  有效且特性可从脚本到达；报告记录各表脚本、特性、lookup 数量与类型。当前四家族
+  GSUB 均为 11 个标签（Mono 含 `hwid`），GPOS 普通/GB 为 5 个、Mono 两个家族为 3
+  个；脚本 `DFLT`/`bopo`/`grek`/`hani`/`kana`/`latn`，fontc 与 fontmake 的 GSUB
+  语义 XML 一致，Mono GPOS 完全一致，普通版/GB 的 `vchw` PairPos 仅类编号重排且
+  500 组有效 pair adjustment 逐一核对相同。
+- 核对 `meta` 表存在性与键值：Mono 两个家族匹配源 `public.openTypeMeta` 的
+  `dlng: Latn,Hant`、`slng: Latn,Hant,ja,el,Cyrl`；普通版与 GB 与源一致无 `meta`
+  表。
+- 在 100、400、900 端点对全部非退化字形检查有向面积符号与相对基础面积比例；400
+  接近原基础，100 缩小、900
+  增大且无反转/塌陷；九个采样位置抽样字形面积随字重严格递增。
 - 每个派生字形相对基础字形的轮廓数、点数、点类型、组件、字宽、编码和锚点结构摘要完全一致。
-- 校验全部通过后才原子替换正式 TTF 并复制全部 `licenses/*.txt` 到 `fonts/VF/licenses/`；失败保留机器报告且不替换已有输出。
-- 构建成功后将 provenance、机器报告写入被忽略的 `sources/build-vf/simple/{stem}/provenance.json` 与 `sources/build-vf/reports/simple-{stem}.json`。
-- 中间产物清理：默认保留 base/Thin/Black UFO 与 designspace（四家族 `du` 占用约 6.5 GiB）；`--clean-work` 在成功构建后仅删除该家族的这四个中间产物，`--clean-only` 清理指定家族已有中间产物而不重建。清理保留 `provenance.json`、报告与最终 TTF，并将删除路径、释放字节数和错误写入清理记录；失败构建不会触发清理。
-- 本文完成构建后已执行 `--clean-only` 清理四家族中间母版与 designspace：共释放 5,496.8 MiB 逻辑文件体积（`du` 占用约 6.5 GiB），四家族报告/ provenance 均记录 `complete=true`，最终四个 TTF 的 SHA-256 复核不变。
+- 校验全部通过后才原子替换正式 TTF 并复制全部 `licenses/*.txt` 到
+  `fonts/VF/licenses/`；失败保留机器报告且不替换已有输出。
+- 构建成功后将 provenance、机器报告写入被忽略的
+  `sources/build-vf/simple/{stem}/provenance.json` 与
+  `sources/build-vf/reports/simple-{stem}.json`。
+- 中间产物清理：默认保留 base/Thin/Black UFO 与 designspace（四家族 `du` 占用约
+  6.5 GiB）；`--clean-work`
+  在成功构建后仅删除该家族的这四个中间产物，`--clean-only`
+  清理指定家族已有中间产物而不重建。清理保留 `provenance.json`、报告与最终
+  TTF，并将删除路径、释放字节数和错误写入清理记录；失败构建不会触发清理。
+- 本文完成构建后已执行 `--clean-only` 清理四家族中间母版与 designspace：共释放
+  5,496.8 MiB 逻辑文件体积（`du` 占用约 6.5 GiB），四家族报告/ provenance 均记录
+  `complete=true`，最终四个 TTF 的 SHA-256 复核不变。
 
 ## 特性支持清单
 
-- 可变轴与实例：`wght` 100–900（默认 400）、`fvar` 九个命名实例、`gvar`/`HVAR`/`VVAR`、`STAT` 轴记录（`wght`/`Weight`，无额外 AxisValue 记录，与源和 fontmake 基线一致）。
-- 轮廓与度量：全字形集 `glyf + gvar`、`hmtx` 横向字宽、`vhea`/`vmtx` 垂直度量、`OS/2`/`hhea` 指标、`gasp`；横竖排兼容。
-- 编码与 Unicode：`cmap` format 4/12 双平台子表、format 14 UVS（`FE00`/`FE01`，41 项）。
-- OpenType 布局：GSUB 四家族各 11 个标签（Mono 含 `hwid`）；GPOS 普通/GB 5 个标签、Mono/MonoGB 3 个标签；6 个脚本（`DFLT`/`bopo`/`grek`/`hani`/`kana`/`latn`）；普通/GB 为 15 GSUB + 10 GPOS lookup，Mono/MonoGB 为 15 GSUB + 3 GPOS lookup；所有源 `languagesystem` 与 feature 均由编译结果覆盖。
-- 名称与元数据：九实例名称、轴名、版权/许可/许可 URL、设计者/制造商归属、`STAT`、Mono `meta`（`dlng`/`slng`）、OFL 保留名称安全。
-- 边界：输出为 TrueType 可变 TTF（非 CFF2/OTF），无 hinting、无 `GDEF`（当前源无 mark class 需求）、无 `avar`（线性 `wght` 轴）；UVS 与布局特性不随实例化重写，名称/时间戳等元数据在不同构建间可能产生字节级差异。
+- 可变轴与实例：`wght` 100–900（默认 400）、`fvar`
+  九个命名实例、`gvar`/`HVAR`/`VVAR`、`STAT` 轴记录（`wght`/`Weight`，无额外
+  AxisValue 记录，与源和 fontmake 基线一致）。
+- 轮廓与度量：全字形集 `glyf + gvar`、`hmtx` 横向字宽、`vhea`/`vmtx`
+  垂直度量、`OS/2`/`hhea` 指标、`gasp`；横竖排兼容。
+- 编码与 Unicode：`cmap` format 4/12 双平台子表、format 14
+  UVS（`FE00`/`FE01`，41 项）。
+- OpenType 布局：GSUB 四家族各 11 个标签（Mono 含 `hwid`）；GPOS 普通/GB 5
+  个标签、Mono/MonoGB 3 个标签；6
+  个脚本（`DFLT`/`bopo`/`grek`/`hani`/`kana`/`latn`）；普通/GB 为 15 GSUB + 10
+  GPOS lookup，Mono/MonoGB 为 15 GSUB + 3 GPOS lookup；所有源 `languagesystem`
+  与 feature 均由编译结果覆盖。
+- 名称与元数据：九实例名称、轴名、版权/许可/许可
+  URL、设计者/制造商归属、`STAT`、Mono `meta`（`dlng`/`slng`）、OFL
+  保留名称安全。
+- 边界：输出为 TrueType 可变 TTF（非 CFF2/OTF），无 hinting、无 `GDEF`（当前源无
+  mark class 需求）、无 `avar`（线性 `wght` 轴）；UVS
+  与布局特性不随实例化重写，名称/时间戳等元数据在不同构建间可能产生字节级差异。
 
 ## 实测结果（2026-12-25，默认 fontc）
 
-四个家族均在固定 `sources/shared` `7ec49cd9538e205f1f849c9eb747dea8c97ded9f` 上使用默认 `fontc` 完成全量构建并通过全部机器检查（`errors` 均为空）；生成后独立复核了输出 SHA-256、九个命名实例、轴范围、字形/映射数、许可文件哈希以及与 fontmake 基线的 A/B 一致性。
+四个家族均在固定 `sources/shared` `7ec49cd9538e205f1f849c9eb747dea8c97ded9f`
+上使用默认 `fontc` 完成全量构建并通过全部机器检查（`errors`
+均为空）；生成后独立复核了输出
+SHA-256、九个命名实例、轴范围、字形/映射数、许可文件哈希以及与 fontmake 基线的
+A/B 一致性。
 
 | 项目 | WenKai VF | WenKai Mono VF | WenKai GB VF | WenKai Mono GB VF |
 | --- | --- | --- | --- | --- |
@@ -73,17 +152,29 @@
 | 命名实例校验 | 9/9 通过 | 9/9 通过 | 9/9 通过 | 9/9 通过 |
 | 逐字形限幅（Thin / Black） | 189 / 31,785 | 189 / 31,804 | 160 / 31,925 | 160 / 31,944 |
 
-UVS：四个输出的 `cmap` format 14 均包含 `FE00`/`FE01` 两个变体选择子、共 41 个有效映射（12 default + 29 non-default），与 `public.unicodeVariationSequences` 源、fontmake 基线及 fontc A/B 输出逐项一致。
+UVS：四个输出的 `cmap` format 14 均包含 `FE00`/`FE01` 两个变体选择子、共 41
+个有效映射（12 default + 29 non-default），与 `public.unicodeVariationSequences`
+源、fontmake 基线及 fontc A/B 输出逐项一致。
 
-本次 `sources/shared` 相比旧快照包含 2026-12-20 至 12-24 的 `lite`、`gblite`、`fulldiff` 字形调整；GB 两个家族使用 `gblite` 输入并按 GB fontinfo/OFL 许可构建。四个文件合计约 241.57 MiB，默认 fontc 顺序全量构建约 45.9 分钟（本机 Windows 实测；fontmake 基线为 241.63 MiB / 65.6 分钟）。
+本次 `sources/shared` 相比旧快照包含 2026-12-20 至 12-24 的
+`lite`、`gblite`、`fulldiff` 字形调整；GB 两个家族使用 `gblite` 输入并按 GB
+fontinfo/OFL 许可构建。四个文件合计约 241.57 MiB，默认 fontc 顺序全量构建约 45.9
+分钟（本机 Windows 实测；fontmake 基线为 241.63 MiB / 65.6 分钟）。
 
 - 机器报告：`sources/build-vf/reports/simple-wenkai.json`、`simple-wenkai-mono.json`、`simple-wenkai-gb.json`、`simple-wenkai-mono-gb.json`
 - provenance：`sources/build-vf/simple/{wenkai,wenkai-mono,wenkai-gb,wenkai-mono-gb}/provenance.json`
-- 四个输出与报告中的 SHA-256、字节数及 `fonts/VF/licenses/` 下三份许可文本哈希均已独立复核一致；全部报告均包含并通过 `required_tables`、`cmap`、`uvs`、`layout`、`meta`、`vertical`、`stat` 等检查，独立审计结果保存在 `sources/build-vf/final-audit.json`。
+- 四个输出与报告中的 SHA-256、字节数及 `fonts/VF/licenses/`
+  下三份许可文本哈希均已独立复核一致；全部报告均包含并通过
+  `required_tables`、`cmap`、`uvs`、`layout`、`meta`、`vertical`、`stat`
+  等检查，独立审计结果保存在 `sources/build-vf/final-audit.json`。
 
 ### fontc A/B 验证（2026-12-25）
 
-在相同固定输入、母版与校验流程下，用 `--compiler fontc` 对四个家族执行了完整构建 A/B（`--clean-work`），四个输出均通过同一套完整校验。初次测试发现 fontc 默认生产名重命名会改动 Mono 的连字符字形名（如 `A-cyrillic` → `Acyrillic`），加入 `--no-production-names` 后与 fontmake 字形名保持一致（对应提交 `913894c`）。
+在相同固定输入、母版与校验流程下，用 `--compiler fontc` 对四个家族执行了完整构建
+A/B（`--clean-work`），四个输出均通过同一套完整校验。初次测试发现 fontc
+默认生产名重命名会改动 Mono 的连字符字形名（如 `A-cyrillic` →
+`Acyrillic`），加入 `--no-production-names` 后与 fontmake
+字形名保持一致（对应提交 `913894c`）。
 
 | 家族 | fontmake 编译 | fontc 编译 | fontmake 总耗时 | fontc 总耗时 | 文件大小变化（fontc - fontmake） | fontc SHA-256 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -92,20 +183,45 @@ UVS：四个输出的 `cmap` format 14 均包含 `FE00`/`FE01` 两个变体选�
 | WenKai GB VF | 304.7 秒 | 21.0 秒 | 961.4 秒 | 653.8 秒 | -15,592 字节（63,582,512） | `0d1642eac9805010285fb11d31d9a588052b9d96db266fe8ef35a0f3cf94eeec` |
 | WenKai Mono GB VF | 286.8 秒 | 21.1 秒 | 919.8 秒 | 672.7 秒 | -15,604 字节（63,655,508） | `82ea5c563999121a8e7a25ccdeffd6c7a7da1e880360b65c21d78dc345d5ef46` |
 
-- 四个 fontc 输出均通过 9 位置实例化、100/400/900 全字形几何（失败 0/0/0）、cmap/字宽/合法空白/特性标签及九个命名实例校验。
-- 与 fontmake 输出对比：字形顺序/字形名、cmap、轴与九个实例、主名称、表集合、GSUB/GPOS 特性标签全部一致；报告抽样面积相对差异为 `0.0`；fontc 输出略有缩小（约 15.6–17.5 KB）。
-- 四家族总耗时从约 65.6 分钟降至约 45.9 分钟，主要来自编译阶段（四家族合计 1217.4 秒 → 84.8 秒）。
-- 验证完成后默认编译器已切换为 `fontc`，正式 `fonts/VF/` 输出提升为 fontc 输出（SHA-256 与上表一致）；fontc 每次构建会更新 `head.modified` 且实例内部 nameID 顺序可能变化，因此重建间 SHA-256/大小可能存在极小字节差异，语义、表结构与完整校验结果保持一致；`fontmake` 降为可选回退依赖（`uv sync --extra fontmake` + `--compiler fontmake`）。A/B 对比 JSON 保存在被忽略的 `sources/build-vf/ab-fontc/comparison.json`，fontmake 基线报告保存在 `sources/build-vf/ab-fontmake/reports/` 与 `simple/`；基线字体可通过 `uv sync --extra fontmake` 重新构建，重复的 A/B 字体二进制已从工作区清理。
+- 四个 fontc 输出均通过 9 位置实例化、100/400/900 全字形几何（失败
+  0/0/0）、cmap/字宽/合法空白/特性标签及九个命名实例校验。
+- 与 fontmake
+  输出对比：字形顺序/字形名、cmap、轴与九个实例、主名称、表集合、GSUB/GPOS
+  特性标签全部一致；报告抽样面积相对差异为 `0.0`；fontc 输出略有缩小（约
+  15.6–17.5 KB）。
+- 四家族总耗时从约 65.6 分钟降至约 45.9 分钟，主要来自编译阶段（四家族合计
+  1217.4 秒 → 84.8 秒）。
+- 验证完成后默认编译器已切换为 `fontc`，正式 `fonts/VF/` 输出提升为 fontc
+  输出（SHA-256 与上表一致）；fontc 每次构建会更新 `head.modified` 且实例内部
+  nameID 顺序可能变化，因此重建间
+  SHA-256/大小可能存在极小字节差异，语义、表结构与完整校验结果保持一致；`fontmake`
+  降为可选回退依赖（`uv sync --extra fontmake` + `--compiler fontmake`）。A/B
+  对比 JSON 保存在被忽略的 `sources/build-vf/ab-fontc/comparison.json`，fontmake
+  基线报告保存在 `sources/build-vf/ab-fontmake/reports/` 与
+  `simple/`；基线字体可通过 `uv sync --extra fontmake` 重新构建，重复的 A/B
+  字体二进制已从工作区清理。
 
 ## 许可与命名
 
-- 四套输出主名称为 `WenKai VF`、`WenKai Mono VF`、`WenKai GB VF`、`WenKai Mono GB VF` 及各自九个命名实例；PostScript 名称不含保留名称。
-- 字体内部保留原始 `LXGW` / `Fontworks Inc.` / `Klee` 版权与许可归属字段；构建成功将 `licenses/OFL-WenKai.txt`、`licenses/OFL-WenKaiGB.txt`、`licenses/OFL-shared.txt` 复制到 `fonts/VF/licenses/`。
-- 新派生字体未使用臻楷轮廓；GB 家族使用共享仓库的 `gblite` 输入，并按对应 GB fontinfo 与许可构建。
+- 四套输出主名称为
+  `WenKai VF`、`WenKai Mono VF`、`WenKai GB VF`、`WenKai Mono GB VF`
+  及各自九个命名实例；PostScript 名称不含保留名称。
+- 字体内部保留原始 `LXGW` / `Fontworks Inc.` / `Klee`
+  版权与许可归属字段；构建成功将
+  `licenses/OFL-WenKai.txt`、`licenses/OFL-WenKaiGB.txt`、`licenses/OFL-shared.txt`
+  复制到 `fonts/VF/licenses/`。
+- 新派生字体未使用臻楷轮廓；GB 家族使用共享仓库的 `gblite` 输入，并按对应 GB
+  fontinfo 与许可构建。
 
 ## HTML 展示与测试页
 
-`documentation/variable-font-demo.html` 直接加载四个输出 TTF，提供字重/字号/文字控件、九个命名实例预设、四个家族实时对比、四套九字重采样格和页面自测。实测页面自测 12/12 通过：四个字体面均显示已加载，九字重驱动、四家族文字同步、字号、九个预设按钮、36 个采样格及点击切换全部正常；并在无头 Chrome 中额外验证 600 预设与 800 采样格切换均正确驱动四家族样式。若浏览器因 `file://` 限制拒绝加载字体，在仓库根目录启动：
+`documentation/variable-font-demo.html` 直接加载四个输出
+TTF，提供字重/字号/文字控件、九个命名实例预设、四个家族实时对比、四套九字重采样格和页面自测。实测页面自测
+12/12
+通过：四个字体面均显示已加载，九字重驱动、四家族文字同步、字号、九个预设按钮、36
+个采样格及点击切换全部正常；并在无头 Chrome 中额外验证 600 预设与 800
+采样格切换均正确驱动四家族样式。若浏览器因 `file://`
+限制拒绝加载字体，在仓库根目录启动：
 
 ```bash
 python -m http.server 8080 --bind 127.0.0.1
