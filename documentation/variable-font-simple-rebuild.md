@@ -1,9 +1,9 @@
 # 简化单基础可变文楷重建（WenKai / GB 四家族）
 
 本仓库以单一 Regular 400 轮廓为基础，为 WenKai 与 WenKai GB 各自派生普通版和
-Mono 版单轴 `wght` 100–900 可变字体。算法只从固定 Regular 基础轮廓生成 Thin 100
-与 Black 900 兼容母版，由默认编译器 `fontc`（可选回退
-`fontmake`）插值生成完整可变字体。
+Mono 版单轴 `wght` 100–900 可变字体。算法从固定 Regular 基础轮廓生成 Thin 100、
+Medium 500 与 Black 900 母版（4 母版含 Regular 400），经稀疏 `gvar` 重编码后由
+默认编译器 `fontc`（可选回退 `fontmake`）生成完整可变字体。
 
 ## 固定输入与仓库布局
 
@@ -51,31 +51,46 @@ Mono 版单轴 `wght` 100–900 可变字体。算法只从固定 Regular 基础
 
 - Regular 400
   是唯一拓扑来源，保持轮廓不变；全部字形、cmap、布局、字宽与合法空白语义来自该基础。
-- Thin 100 与 Black 900 由同一基础轮廓通过确定性、带 miter
-  限幅的法线笔重变形生成；偏移为 Thin `-15`、Regular `0`、Black `+30`
-  字体单位，沿 `wght` 轴线性插值并登记九个命名实例：Thin 100、ExtraLight
-  200、Light 300、Regular 400、Medium 500、SemiBold 600、Bold 700、ExtraBold
-  800、Black 900。
 - Thin 100 对每个非组件字形执行逐字形安全限幅：以基础有向面积的 20%
   为下限二分偏移，避免极细符号和中宫塌陷或反向。
-- Black 900 对每个非组件字形执行稀疏度/字腔限幅：按轮廓数量限制名义偏移为
-  `min(30, 8 + 108 / 轮廓数)`，并二分保证每个字腔保留至少 20%
-  基础面积，避免密集字形笔画粘连；该参数与 v0.1.0 保持一致，v0.2.0 不改变
-  任何字重的字形轮廓。实际逐字偏移保存在机器报告与 provenance，
-  `report['transform']` 记录 `black_base_offset=8.0`、
-  `black_contour_budget=108.0`、`min_hole_ratio=0.2`、`min_thin_ratio=0.2`。
+- Black 900 保留 v0.1.0 的稀疏度/字腔安全偏移：按轮廓数量限制名义偏移为
+  `min(30, 8 + 108 / 轮廓数)`，并二分保证每个字腔保留至少 20% 基础面积；
+  随后用 `skia-pathops` 检测 400 基线中互不相交、但目标偏移下相交的外轮廓对，
+  按 0.85 比例递减卷入碰撞的外轮廓偏移（整条轮廓等比减细，字腔轮廓不缩放），
+  最多 8 轮且单轮廓缩放不低于 0.70，以减少密集字形笔画粘连并保持同字重笔画
+  粗细一致。Bold 700 不单独生成母版，偏移恒为 `0.6 × Black`，自动继承碰撞回退。
+- Medium 500 逐字偏移以固定上游 Medium 墨迹面积比为软目标求解（上游优先级：
+  普通/GB 家族 `collection > fulldiff`，Mono 家族
+  `monolgc > collection > fulldiff`；组件字形展开后计算复合轮廓面积），约束在
+  `[0.2 × Black, 0.5 × Black]` 并为轮廓 ≥5 的字形及参考字形施加
+  `hole_floor=0.35`。Medium 同样执行外轮廓碰撞回退（最多 80 轮，重叠收敛），
+  逐轮廓偏移限制在 `0.9 × (0.6 × Black)` 以内（10% 余量吸收 TTF 取整与稀疏
+  残差误差）。以 v0.1.0 基线（`sources/build-vf/curves/<family>-v0.1.0.ttf`，
+  可由既有 `fonts/VF/` 输出自动复制，缺失时显式报错）的 400/500 轮廓内白比为
+  基准闭环校准：若 500 内白比 <0.35 且较基线下降 >0.05，则回拉偏移并重新生成
+  Medium 母版、重新编译，最多 3 轮。
+- 4 母版（Thin 100 / Regular 400 / Medium 500 / Black 900）编译后执行稀疏
+  `gvar` 重编码：将 Black tuple 作用区间拓宽为 `(0, 1, 1)` 覆盖 400–900
+  线性基线；仅对校准后仍有实质增益的字形保留作用区间 `(0, 0.2, 0.6)`、峰值
+  500 的残差 tuple（`iup_delta` 展开后计算并
+  `TupleVariation.optimize(tolerance=0.5)` 压缩）；丢弃未变/零/微小残差，
+  复合字形与无 Black tuple 的字形保留原始 tuple。稀疏后再次复核内白与 100–900
+  九字重严格单调，异常字形移除 500 残差 tuple 回退到受保护 Black 的线性曲线。
+  实际参数与统计写入 `report['transform']` 与 provenance。
 - 基础 UFO 清理 Glyphs 导出的 `com.github.googlei18n.ufo2ft.*` /
   `com.schriftgestaltung.*` 元数据，并写入
   `com.github.googlei18n.cu2qu.curve_type = quadratic`，避免 Mono
   预处理时重写轮廓。
-- 每个家族生成 Thin / Regular / Black 三个兼容母版与 designspace。默认使用 Rust
-  编译器 `fontc 2.0.1`（`--keep-direction --no-production-names`，避免 Mono
+- 每个家族生成 Thin / Regular / Medium / Black 四个母版与 designspace，默认使用
+  Rust 编译器 `fontc 2.0.1`（`--keep-direction --no-production-names`，避免 Mono
   字形名被生产名归一化，输出 TrueType 可变 TTF）；可用 `--compiler fontmake`
   回退到
   `fontmake -o variable --keep-overlaps --keep-direction --check-compatibility --no-production-names`（需先执行
   `uv sync --extra fontmake`，并默认优化
   `gvar`）。两种编译器都必须通过同一套完整输出校验，并在机器报告/provenance
-  中记录实际编译器、命令与工具版本。
+  中记录实际编译器、命令与工具版本（含 `skia-pathops`）。
+- 曲线构建为默认路径；`--legacy-glyphs` 保留 v0.1.0 的 3 母版
+  Thin/Regular/Black 旧路径供回归对照（`build_family(curve_build=False)`）。
 - 编译产物在进入校验前执行确定性 STAT 后处理：若 `STAT.AxisValueArray`
   已有记录，`_add_stat_axis_values` 直接报 `ValueError` 拒绝追加（fail-closed，
   同时防止重复后处理）；否则为 `wght` 写入 9 条 Format 1 `AxisValue`（坐标
@@ -93,7 +108,10 @@ Mono 版单轴 `wght` 100–900 可变字体。算法只从固定 Regular 基础
   字重顺序汇总错误，校验范围与严格性一致。
 - 构建前校验 `sources/upstream-inputs.json` 中固定输入的 SHA-256，以及
   `sources/shared`
-  当前提交与固定提交一致；准备、生成、编译、验证各阶段前后重新核对基础输入哈希，防止输入变化。
+  当前提交与固定提交一致；曲线路径同时将 Medium 上游来源
+  （`collection/Medium.ufoz`、`fulldiff/Medium.ufoz`，Mono 另加
+  `monolgc/Medium.ufo`）纳入 `base_inputs` 哈希，准备、生成、编译、验证各阶段
+  前后重新核对基础输入哈希，防止输入变化。
 
 ## 校验范围
 
@@ -130,9 +148,10 @@ Mono 版单轴 `wght` 100–900 可变字体。算法只从固定 Regular 基础
 - 核对 `meta` 表存在性与键值：Mono 两个家族匹配源 `public.openTypeMeta` 的
   `dlng: Latn,Hant`、`slng: Latn,Hant,ja,el,Cyrl`；普通版与 GB 与源一致无 `meta`
   表。
-- `meta`、九实例化、100/400/900 全字形几何校验；v0.2.0 保持与 v0.1.0 相同的
-  字形生成参数（Thin `-15`、Regular `0`、Black 限幅 `8 + 108 / 轮廓数`），
-  抽样字形在 100–900 九个位置与 v0.1.0 轮廓/面积一致（见差异 PDF）。
+- `meta`、九实例化、100/400/900 全字形几何校验；100/400 与 v0.1.0 一致，
+  500 逐字求解并经内白校准/碰撞回退与稀疏后复核，700/900 叠加有下限的碰撞
+  回退；逐字检查 100–900 九个字重面积严格递增，并与 v0.1.0 基线对照 500 内白
+  及面积差异（见差异 PDF）。
 - 在 100、400、900 端点对全部非退化字形检查有向面积符号与相对基础面积比例；400
   接近原基础，100 缩小、900
   增大且无反转/塌陷；九个采样位置抽样字形面积随字重严格递增。
@@ -145,28 +164,26 @@ Mono 版单轴 `wght` 100–900 可变字体。算法只从固定 Regular 基础
   耗时累计，可能大于 `validate` 墙钟耗时。
 - 并行一致性：默认自动并行与 `--jobs 1` 串行路径在夹具回归中输出相同的
   `stat`、`sample_areas`、`full_geometry_*`
-  检查结果，错误按固定字重顺序汇总；母版元数据
-  （`weight`/`style`/`path`/`offset`/`adjusted_offsets`/`seconds`）在
-  Regular、Thin、Black 三母版间键集对称；非正 `--jobs` 在 CLI 解析与
-  `build_family` 均报错并保留失败报告。
+  检查结果，错误按固定字重顺序汇总；旧版 3
+  母版路径的母版元数据（`weight`/`style`/`path`/`offset`/`adjusted_offsets`/`seconds`）在
+  Regular、Thin、Black 间键集对称，曲线路径在 `transform` 中记录 Medium/Black
+  回退与稀疏统计；非正 `--jobs` 在 CLI 解析与 `build_family`
+  均报错并保留失败报告。
 - 每个派生字形相对基础字形的轮廓数、点数、点类型、组件、字宽、编码和锚点结构摘要完全一致。
 - 校验全部通过后才原子替换正式 TTF 并复制全部 `licenses/*.txt` 到
   `fonts/VF/licenses/`；失败保留机器报告且不替换已有输出。
 - 构建成功后将 provenance、机器报告写入被忽略的
   `sources/build-vf/simple/{stem}/provenance.json` 与
   `sources/build-vf/reports/simple-{stem}.json`。
-- 中间产物清理：默认保留 base/Thin/Black UFO 与 designspace（四家族早期 `du`
-  估算约 6.5 GiB；2026-12-27 清理实测逻辑文件体积 5,496.8
-  MiB，见下）；`--clean-work`
-  在成功构建后仅删除该家族的这四个中间产物，`--clean-only`
+- 中间产物清理：默认保留 base/Thin/Black/Medium UFO、曲线缓存 JSON
+  （offsets/black-adjusted/black-guard/black-scales/medium-scales/
+  upstream-medium）、designspace 与校验子集；`--clean-work`
+  在成功构建后删除该家族的这些中间产物，`--clean-only`
   清理指定家族已有中间产物而不重建。清理保留 `provenance.json`、报告与最终
   TTF，并将删除路径、释放字节数和错误写入清理记录；失败构建不会触发清理。
-- 2026-12-27 全量构建使用 `--clean-work` 在四家族成功后自动清理 base/Thin/Black
-  UFO 与 designspace：四家族各删除 4 个路径，合计 568,828 个文件、
-  5,763,839,461 字节（5,496.8 MiB 逻辑文件体积，其中 WenKai 1,365.4 MiB、
-  WenKai Mono 1,369.1 MiB、WenKai GB 1,379.4 MiB、WenKai Mono GB 1,382.9
-  MiB）；四家族报告与 provenance 均记录 `complete=true`，清理后最终四个 TTF 的
-  SHA-256 复核不变。
+- 曲线路径的 `--clean-work` 清理覆盖 base/Thin/Black/Medium UFO、designspace、
+  曲线缓存 JSON 与校验子集（`curve-*`），清理记录写入报告/provenance 的 cleanup
+  字段并保留最终 TTF、报告与 provenance；legacy 3 母版路径仍清理 4 个中间路径。
 
 ## 特性支持清单
 
@@ -190,14 +207,14 @@ Mono 版单轴 `wght` 100–900 可变字体。算法只从固定 Regular 基础
   mark class 需求）、无 `avar`（线性 `wght` 轴）；UVS
   与布局特性不随实例化重写，名称/时间戳等元数据在不同构建间可能产生字节级差异。
 
-## 实测结果（2026-12-27，默认 fontc）
+## 实测结果（2026-12-29，默认 fontc，4 母版曲线路径）
 
 四个家族均在固定 `sources/shared` `7ec49cd9538e205f1f849c9eb747dea8c97ded9f`
-上使用默认 `fontc`、默认自动并行（未指定 `--jobs`，报告记录 `jobs="auto"`）与
-`--clean-work` 完成全量构建并通过全部机器检查（`passed=true`、`errors`
-均为空、`checks['stat']['axis_values']=9`）；生成后独立复核了输出
-SHA-256、字节数、provenance `transform` 参数（`black_base_offset=8.0`、
-`black_contour_budget=108.0`）与 `fonts/VF/licenses/` 许可文本哈希。
+上使用默认曲线构建路径、默认 `fontc` 与默认自动并行完成全量构建并通过全部机器
+检查（`passed=true`、`errors` 均为空、`checks['stat']['axis_values']=9`）；
+`report['transform']`、provenance 与 `fonts/VF/licenses/` 已核对。校准所需
+v0.1.0 基线字体位于 `sources/build-vf/curves/<family>-v0.1.0.ttf`（首次构建可由
+既有 `fonts/VF/` 输出自动复制，缺失时显式报错）。
 
 | 项目 | WenKai VF | WenKai Mono VF | WenKai GB VF | WenKai Mono GB VF |
 | --- | --- | --- | --- | --- |
@@ -205,77 +222,84 @@ SHA-256、字节数、provenance `transform` 参数（`black_base_offset=8.0`、
 | 字形数 | 47,368 | 47,481 | 47,310 | 47,423 |
 | 非退化几何检查字形 | 47,349 | 47,462 | 47,291 | 47,404 |
 | 编码映射数 | 46,948 | 46,968 | 46,948 | 46,968 |
-| 文件大小 | 62,993,296 字节（60.08 MiB） | 63,072,780 字节（60.15 MiB） | 63,582,640 字节（60.64 MiB） | 63,655,636 字节（60.71 MiB） |
-| SHA-256 | `27584c076b9eeb61ad3caeea3d2ce1c0569051dd8c23cb26e07ad64fd679fdcb` | `1449d1c8cff74f8a0214a00b35e425b56e58c71249b4f27ee40257b270e5d002` | `913bbf900fd20b08427795ca99270d3225eb9caf49d8f92edb3f6b95f9f1eb24` | `c12024d24065b40d85639a0edd2d349e2de4aba78e5185731aa01ded92ea6d34` |
-| fontc 编译 | 24.3 秒 | 20.7 秒 | 24.7 秒 | 24.0 秒 |
-| 输出验证 | 58.1 秒 | 49.6 秒 | 58.4 秒 | 58.6 秒 |
-| 完整构建（准备+母版+编译+验证） | 561.9 秒 | 540.4 秒 | 559.9 秒 | 589.3 秒 |
+| 文件大小 | 74,453,072 字节 | 74,532,216 字节 | 75,230,128 字节 | 75,302,768 字节 |
+| SHA-256 | `db319f9f434c3148a33b71f7e732bbb1b1d75e70326ef39683181bee3ee8038b` | `ac18cd75294770d7cb3caff0af9b49ae13d225574fa61e6399bb061ba4ece648` | `844ad0d5b5d506707c990cd002a24a2a19f895e58da3ba397dd9f17271251f79` | `7cad905e9a218e59920d903f515d5e0409cbf1365b9a5967ca87bbcecd47d7fa` |
+| fontc 编译 | 37.5 秒 | 116.9 秒 | 60.3 秒 | 110.8 秒 |
+| 输出验证 | 54.9 秒 | 64.7 秒 | 59.0 秒 | 66.2 秒 |
+| 完整构建（含基线准备/母版校准/曲线复核） | 993.2 秒 | 2161.3 秒 | 2124.7 秒 | 2169.8 秒 |
 | 100/400/900 全字形几何失败 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
 | 九位置验证 | 通过 | 通过 | 通过 | 通过 |
 | 命名实例校验 | 9/9 通过 | 9/9 通过 | 9/9 通过 | 9/9 通过 |
 | `STAT` weight `AxisValue` | 9 条（Regular 400 flags=2） | 9 条（Regular 400 flags=2） | 9 条（Regular 400 flags=2） | 9 条（Regular 400 flags=2） |
-| 逐字形限幅（Thin / Black） | 189 / 31,785 | 189 / 31,804 | 160 / 31,925 | 160 / 31,944 |
+| Medium 500 碰撞回退字形 | 16,395 | 16,395 | 16,539 | 16,539 |
+| Black 900 碰撞回退字形 | 41,531 | 41,577 | 41,527 | 41,568 |
+
+四家族合计 299,518,184 字节（285.64 MiB），较 v0.1.0 基线 253,304,352 字节
+增加 46,213,832 字节（+18.24%）；四家族均在生产构建中由 `_validate_compiled`
+完成 100–900 九个位置实例化、100/400/900 全字形几何、cmap/UVS/布局/度量/STAT
+与 `skia-pathops` 稀疏 `gvar` 等全部校验。
 
 ### 分阶段计时（秒）
 
 | 阶段 | WenKai VF | WenKai Mono VF | WenKai GB VF | WenKai Mono GB VF |
 | --- | ---: | ---: | ---: | ---: |
-| `prepare_base` | 176.0 | 202.562 | 174.282 | 202.422 |
-| `collect_base_metrics` | 59.25 | 59.313 | 58.531 | 57.109 |
-| `generate_masters` | 183.016 | 145.109 | 180.812 | 185.609 |
-| `designspace` | 0.0 | 0.0 | 0.0 | 0.0 |
-| `compile` | 24.3 | 20.7 | 24.7 | 24.0 |
-| `validate` | 58.1 | 49.6 | 58.4 | 58.6 |
-| `validate_parts.instantiate` | 145.173 | 120.937 | 145.187 | 149.388 |
-| `validate_parts.sample_areas` | 0.0 | 0.016 | 0.016 | 0.0 |
-| `validate_parts.full_geometry` | 22.908 | 19.952 | 23.124 | 22.796 |
-| 完整构建 elapsed | 561.9 | 540.4 | 559.9 | 589.3 |
+| `prepare_base` | 209.188 | 479.875 | 452.438 | 481.578 |
+| `collect_base_metrics` | 57.719 | 94.844 | 101.687 | 95.313 |
+| `compile`（最终 4 母版编译） | 37.5 | 116.9 | 60.3 | 110.8 |
+| `validate` | 54.9 | 64.7 | 59.0 | 66.2 |
+| `validate_parts.instantiate` | 135.295 | 149.687 | 144.94 | 150.327 |
+| `validate_parts.sample_areas` | 0.031 | 0.016 | 0.0 | 0.0 |
+| `validate_parts.full_geometry` | 19.437 | 22.501 | 20.922 | 20.938 |
+| 完整构建 elapsed（含校准重编译、曲线复核与 provenance） | 993.2 | 2161.3 | 2124.7 | 2169.8 |
 
-自动并行下 Thin/Black 母版两个 worker 耗时分别为 160.8/182.0、125.7/144.0、
-159.0/179.7、163.5/184.6 秒（与 `generate_masters` 墙钟对应）；`validate_parts`
-为九位置校验各 worker 的累计秒数，并行校验时大于墙钟 `validate`（如 WenKai
-`validate_parts` 合计 168.1 秒，`validate` 为 58.1 秒）。`compile`/`validate`
-分别与报告 `compile_seconds`/`validation_seconds` 相等；STAT 后处理
-`stat_postprocess.seconds` 分别为 1.078、0.938、1.078、1.125 秒。
+曲线路径的母版准备、碰撞回退、偏移求解/校准与稀疏后复核耗时计入完整构建
+`elapsed_seconds`，`generate_masters`/`designspace` 字段在曲线路径保持 0 占位。
 
-### 字形与 v0.1.0 一致性
+### 字形曲线与 v0.1.0 对照
 
-v0.2.0 沿用 v0.1.0 的字形生成参数（Thin `-15`、Regular `0`、Black `+30`
-且限幅 `min(30, 8 + 108 / 轮廓数)`、字腔 ≥20% 基础面积）与相同固定输入，
-因此四家族在 100–900 各字重的字形轮廓与 v0.1.0 保持一致；差异仅在字体表/元数据
-（`STAT` 新增 9 条 weight `AxisValue`）与构建流程。逐字形抽样对照见
-`documentation/WenKaiVF-v0.1.0-vs-v0.2.0-glyph-diff.pdf`
-（四家族 × wght 400/500/700/900 × 12 字形，全部无变化）。
+v0.2.0（合入原 v0.2.1 字形方案）在 100/400 与 v0.1.0 保持完全一致，500/700/900
+使用新的逐字曲线与笔画碰撞回退：
 
-UVS：四个输出的 `cmap` format 14 均包含 `FE00`/`FE01` 两个变体选择子、共 41
-个有效映射（12 default + 29 non-default），与 `public.unicodeVariationSequences`
-源、fontmake 基线及 fontc A/B 输出逐项一致。
-
-当前固定的 `sources/shared` 包含 2026-12-20 至 12-24 的
-`lite`、`gblite`、`fulldiff` 字形调整；GB 两个家族使用 `gblite` 输入并按 GB
-fontinfo/OFL 许可构建。四个文件合计 253,304,352 字节（241.57 MiB），默认 fontc
-自动并行全量构建合计 2251.5 秒（约 37.5 分钟，本机 Windows 实测）；WenKai 单家族
-561.9 秒，较同机 2026-12-26 基线 954.3 秒下降 41.1%（0.589×，满足 ≤0.8× 目标；
-基线运行日机器负载不同，绝对值包含环境波动）；2026-12-25 的 fontc 顺序构建为
-241.57 MiB / 45.9 分钟，fontmake 历史基线为 241.63 MiB / 65.6 分钟。
-
-- 机器报告：`sources/build-vf/reports/simple-wenkai.json`、
-  `simple-wenkai-mono.json`、`simple-wenkai-gb.json`、`simple-wenkai-mono-gb.json`
-- provenance：`sources/build-vf/simple/{wenkai,wenkai-mono,wenkai-gb,wenkai-mono-gb}/provenance.json`
-- 四个输出与报告中的 SHA-256、字节数及 `fonts/VF/licenses/`
-  下三份许可文本哈希均已独立复核一致；全部报告均包含并通过
-  `required_tables`、`cmap`、`uvs`、`layout`、`meta`、`vertical`、`stat`、
-  `full_geometry_*` 等检查，`transform`、`timings`、 `stat_postprocess`（含
-  `seconds`）与清理记录齐全；独立审计结果保存在
-  `sources/build-vf/final-audit.json`（`code_revision` 记录构建提交）；
-  报告与 provenance 中的 `masters.*.style` 已含 Regular/Thin/Black
-  三母版对称字段。
+- Thin 100 / Regular 400 轮廓与 v0.1.0 一致；Bold 700 不生成独立母版，偏移恒为
+  `0.6 × Black`，自动继承 Black 的受保护轮廓。
+- Medium 500 逐字偏移由固定上游 Medium 墨迹面积比求解（普通/GB：
+  `collection > fulldiff`；Mono：`monolgc > collection > fulldiff`；组件展开），
+  约束在 `[0.2 × Black, 0.5 × Black]` 与 `hole_floor=0.35`；外轮廓碰撞回退按
+  0.85/轮至多 80 轮，并限制在 `0.9 × (0.6 × Black)` 内；相对 v0.1.0 基线完成
+  22→2→0 / 22→2→0 / 30→5→1→0 / 30→5→1→0 轮闭环内白校准。
+- Black 900 保留 v0.1.0 安全偏移（`min(30, 8 + 108 / 轮廓数)`、字腔 ≥20%），再以
+  `skia-pathops` 检测 400 基线不相交而目标偏移相交的外轮廓对，按 0.85/轮递减
+  （最多 8 轮、单轮廓缩放下限 0.70、字腔不缩放），平均缩放约 0.825；Bold 700
+  继承其结果。四家族稀疏后复核回退 `u22E83`、`u4B1C`、`u608D`（GB/Mono GB 另含
+  `u9DBC`），全部 169,475 个受影响字形 × 9 字重严格单调、0 非单调。
+- 4 母版编译后稀疏重编码：Black tuple 区间拓宽为 `(0,1,1)`；30,282 / 30,285 /
+  30,473 / 30,476 个字形保留 `(0,0.2,0.6)` 的 500 残差 tuple，`gvar` 分别由
+  54,490,685 / 54,545,043 / 55,001,280 / 55,048,633 字节压至
+  48,515,742 / 48,552,972 / 49,053,230 / 49,085,394 字节。
+- 200 字形抽样新增外轮廓重叠面积（v0.1.0 基线 → v0.2.0）：
+  - 500：8,591 / 9,470 / 6,561 / 7,775 → 164 / 142 / 184 / 124；
+  - 700：290,343 / 311,277 / 276,977 / 318,773 → 90,632 / 100,708 / 80,097 /
+    101,765（约 −68%）；
+  - 900：1,359,156 / 1,531,289 / 1,374,256 / 1,536,818 → 467,568 / 499,117 /
+    450,913 / 532,695（约 −66%）。
+- 同 200 抽样墨量中位（相对 400）：500 1.200–1.207、700 1.370–1.378、
+  900 1.615–1.632；相对旧版同字重中位 500 1.020–1.023×、700 0.916–0.919×、
+  900 0.883–0.887×，同字重笔画粗细波动受控；参考字形 500/400 面积比
+  1.149–1.232，`u9B31` 密字 500/700/900 相对旧版为 +4.89% / −10.05% / −13.97%。
+- 500 内白比 <0.35/<0.2：WenKai/Mono 55/45（同口径 v0.1.0 基线 57/49），
+  GB/Mono GB 46/34（基线 51/39）；新增严重内白塌陷 0。
+- 四家族输出体积合计 299,518,184 字节（+18.24%）；WenKai WOFF2 为
+  23,879,496 字节（较 v0.1.0 基线 20,038,080 字节 +19.17%，占 TTF 32.1%）。
+  逐字形抽样对照见
+  `documentation/WenKaiVF-v0.1.0-vs-v0.2.0-glyph-diff.pdf`
+  （四家族 × wght 400/500/700/900 × 12 字形，192 组中 84 组变化：500 全部
+  48 组变化、700/900 合计 36 组变化、400 全部一致）。
 
 ### fontc A/B 验证（2026-12-25）
 
 本节记录 2026-12-25 的 fontc / fontmake A/B 基线：当时尚未加入 STAT `AxisValue`
-后处理且未启用并行构建，表中 SHA-256、文件大小与耗时为该历史构建值；2026-12-27
-工程版（字形保持 v0.1.0、STAT 后处理与并行提速）后的正式输出见上方实测结果。
+后处理且未启用并行构建，表中 SHA-256、文件大小与耗时为该历史构建值；v0.2.0
+后续合入 4 母版字形曲线后的正式输出见上方实测结果。
 
 在相同固定输入、母版与校验流程下，用 `--compiler fontc` 对四个家族执行了完整构建
 A/B（`--clean-work`），四个输出均通过同一套完整校验。初次测试发现 fontc
@@ -341,18 +365,18 @@ python -m http.server 8080 --bind 127.0.0.1
 # 首次同步依赖（离线缓存环境可加 --offline）
 uv sync
 
-# 全量构建四个家族（默认自动并行，成功后清理中间产物）
+# 全量构建四个家族（默认曲线路径，自动并行，成功后清理中间产物）
 uv run python sources/build_simple_variable.py --clean-work
 
-# 限制校验 worker 上限（母版固定 2 进程；串行对照用 --jobs 1）
+# 仅构建单家族并限制校验 worker 上限（--jobs 1 强制串行）
 uv run python sources/build_simple_variable.py --family wenkai --jobs 2 --clean-work
 
 # 可选 fontmake 回退（先安装 optional extra）
 uv sync --extra fontmake
 uv run python sources/build_simple_variable.py --compiler fontmake --clean-work
 
-# 构建后自动清理中间产物
-uv run python sources/build_simple_variable.py --family wenkai --clean-work
+# 兼容对照：临时使用 v0.1.0 的 3 母版 Thin/Regular/Black 旧生成路径
+uv run python sources/build_simple_variable.py --legacy-glyphs --family wenkai
 
 # 清理已有中间产物（不重新构建）
 uv run python sources/build_simple_variable.py --clean-only
@@ -360,6 +384,7 @@ uv run python sources/build_simple_variable.py --clean-only
 # 生成版本字形差异 PDF（需准备旧版 v0.1.0 附件目录）
 uv run python sources/generate_glyph_diff_pdf.py \
   --old-dir <v0.1.0-assets-dir> \
+  --new-dir fonts/VF \
   --output documentation/WenKaiVF-v0.1.0-vs-v0.2.0-glyph-diff.pdf
 
 # 单独构建 GB Mono

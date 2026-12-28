@@ -45,10 +45,16 @@ SIL Open Font License 1.1 授权。
 - 以 Regular 400 为唯一拓扑来源，不替换原字形、不引入外部字形来源；
 - Thin 100 与 Black 900 由同一基础轮廓通过带 miter
   限幅的法线笔重变形确定性派生，逐字形施加薄细/字腔安全限幅；Black
-  限幅为 `min(30, 8 + 108 / 轮廓数)` 并保证字腔 ≥ 基础面积 20%，字形与
-  v0.1.0 完全一致；
-- 由 `fontc`（默认）或 `fontmake`（可选回退）沿线性 `wght` 轴插值生成
-  `glyf + gvar` TrueType 可变字体；
+  在 `min(30, 8 + 108 / 轮廓数)`、字腔 ≥ 基础面积 20% 的安全偏移上再叠加
+  外轮廓碰撞回退（参考 LxgwZhenKai，最多 8 轮、单轮廓缩放不低于 0.70），
+  减少密集字形笔画粘连并保持同字重笔画粗细一致；
+- Medium 500 逐字偏移以固定上游 Medium 墨迹面积比为软目标求解（上游优先
+  `collection > fulldiff`，Mono 为
+  `monolgc > collection > fulldiff`），经碰撞回退与闭环内白校准，并受
+  `0.9 × (0.6 × Black)` 上限约束；
+- 由 4 母版（Thin 100 / Regular 400 / Medium 500 / Black 900）经稀疏 `gvar`
+  重编码与 `fontc`（默认）或 `fontmake`（可选回退）生成
+  `glyf + gvar` TrueType 可变字体；Bold 700 由 `0.6 × Black` 隐式派生；
 - 同时提供 WenKai、WenKai Mono、WenKai GB、WenKai Mono GB 四个家族，均支持
   `wght` **100–900**、默认 **400** 以及九个命名实例。
 
@@ -151,6 +157,10 @@ uv sync
 uv run python sources/build_simple_variable.py --clean-work
 ```
 
+默认 4 母版曲线构建需要 v0.1.0 基线字体用于 500 内白校准：放在
+`sources/build-vf/curves/<family>-v0.1.0.ttf`，若 `fonts/VF/` 已有旧输出会自动
+复制（全新环境需准备 v0.1.0 发布资产，缺失时构建显式报错）。
+
 依赖管理与 Python 3.12 由 `pyproject.toml`、`.python-version`、`uv.lock` 管理。
 
 可用
@@ -164,9 +174,13 @@ uv run python sources/build_simple_variable.py --compiler fontmake --clean-work
 
 其他选项：
 
-- `--clean-work`：成功构建并写入报告/provenance 后，删除该家族 base/Thin/Black
-  UFO 与 designspace，保留最终 TTF 与证据。
+- `--clean-work`：成功构建并写入报告/provenance 后，删除该家族
+  base/Thin/Black/Medium UFO、曲线缓存、校验子集与 designspace，保留最终 TTF
+  与证据。
 - `--clean-only`：不重新构建，清理指定家族已有中间产物。
+- `--legacy-glyphs`：使用 v0.1.0 的 3 母版 Thin/Regular/Black 旧字形路径
+  （默认使用 4 母版曲线路径，需要 `sources/build-vf/curves/<family>-v0.1.0.ttf`
+  基线字体用于校准）。
 - `--jobs N`：设置并行 worker 上限（Thin/Black 母版生成并行时固定 2
   进程，九字重校验 worker 不超过 `N`），`N` 必须为 `>= 1` 的正整数；默认自动
   并行（仅多核且字形数达到阈值时启用，`--jobs 1` 强制串行，`N >= 2`
@@ -217,10 +231,11 @@ uv run python sources/check_upstream_updates.py --dry-run
 
 ## 注意事项
 
-1. 本字体通过单一 Regular 400 基础派生全部字重，Thin/Black
-   是算法变形结果，不追求与上游静态 Light/Medium 逐点一致；Black 限幅为
-   `min(30, 8 + 108 / 轮廓数)` 并二分保证字腔 ≥ 基础面积 20%，与 v0.1.0 字形
-   完全一致，实际逐字偏移记录在机器报告与 provenance 中。
+1. 本字体通过单一 Regular 400 基础派生全部字重，Thin/Medium/Black
+   是算法变形结果，不追求与上游静态 Light/Medium 逐点一致；Black 在
+   `min(30, 8 + 108 / 轮廓数)` 与字腔 ≥20% 基础上叠加碰撞回退（缩放不低于
+   0.70），Medium 由上游 Medium 墨量目标、碰撞回退与闭环校准生成；100/400
+   与 v0.1.0 一致，实际逐字偏移与回退记录在机器报告与 provenance 中。
 2. 输出为 TrueType 可变 TTF（`glyf + gvar`），不是 CFF2/OTF；不含 TrueType
    hinting，不包含上游未提供的 `mark`/`mkmk`、Nerd 图标或编程连字特性。
 3. 字集完整覆盖 CJK 基本区与扩展 A 区，但扩展 B–G
@@ -309,17 +324,23 @@ uv run python sources/check_upstream_updates.py --dry-run
 
 - [`documentation/WenKaiVF-v0.1.0-vs-v0.2.0-glyph-diff.pdf`](documentation/WenKaiVF-v0.1.0-vs-v0.2.0-glyph-diff.pdf)：
   四家族 v0.1.0→v0.2.0 字形轮廓对照（wght 400/500/700/900；
-  确认字形与 v0.1.0 一致）
+  100/400 与 v0.1.0 一致，500/700/900 为新字形曲线，192 组中 84 组变化）
 - [`documentation/variable-font-simple-rebuild.md`](documentation/variable-font-simple-rebuild.md)：方案、算法、校验范围、特性支持清单、实测结果与
   fontc A/B 记录
 - [`documentation/variable-font-demo.html`](documentation/variable-font-demo.html)：四家族交互展示与页面自测
 - [`sources/build_simple_variable.py`](sources/build_simple_variable.py)：构建、验证、原子发布、清理与
   provenance 入口
+- [`sources/glyph_curves.py`](sources/glyph_curves.py)：4 母版逐字权重曲线、上游
+  Medium 面积求解、闭环校准、碰撞回退与稀疏 `gvar` 重编码
+- [`sources/generate_glyph_diff_pdf.py`](sources/generate_glyph_diff_pdf.py)：版本间字形轮廓差异
+  PDF 生成脚本（Chrome 打印）
 - [`sources/check_upstream_updates.py`](sources/check_upstream_updates.py)：上游输入更新监控与
   Issue 追踪
 - [`.github/workflows/upstream-watch.yml`](.github/workflows/upstream-watch.yml)：上游监控定时与手动触发
 - [`tests/test_simple_variable.py`](tests/test_simple_variable.py)：构建、失败保留、UVS/布局/度量/metadata、
   STAT/阶段计时与并行一致性校验回归测试
+- [`tests/test_glyph_curves.py`](tests/test_glyph_curves.py)：上游 Medium
+  面积优先级、稀疏 `gvar`、碰撞回退与缩放下限回归测试
 - [`tests/test_upstream_watch.py`](tests/test_upstream_watch.py)：上游监控路径过滤与
   Issue 状态回归测试
 - [`sources/fontinfo/`](sources/fontinfo/) · [`licenses/`](licenses/) ·
