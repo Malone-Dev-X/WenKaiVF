@@ -9,6 +9,7 @@ offsets from that single base; the selected compiler interpolates the wght axis
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ProcessPoolExecutor
 import hashlib
 import json
 import math
@@ -28,6 +29,7 @@ import zipfile
 from fontTools.designspaceLib import AxisDescriptor, DesignSpaceDocument, InstanceDescriptor, SourceDescriptor
 from fontTools.pens.areaPen import AreaPen
 from fontTools.ttLib import TTFont
+from fontTools.ttLib.tables import otTables
 from fontTools.varLib.instancer import instantiateVariableFont
 from ufoLib2 import Font
 from ufomerge import merge_ufos
@@ -55,6 +57,7 @@ MIN_THIN_RATIO = 0.2
 MIN_HOLE_RATIO = 0.2
 BLACK_BASE_OFFSET = 8.0
 BLACK_CONTOUR_BUDGET = 108.0
+PARALLEL_GLYPH_THRESHOLD = 1000
 SAMPLE_CODEPOINTS = (
     0x6C38,  # 永
     0x56FD,  # 国
@@ -572,8 +575,59 @@ def _write_designspace(designspace: Path, family_name: str, masters: list[tuple[
     document.write(designspace)
 
 
+def _use_parallel(jobs: int | None, glyph_count: int) -> bool:
+    if jobs is not None:
+        return jobs > 1
+    return glyph_count >= PARALLEL_GLYPH_THRESHOLD and (os.cpu_count() or 1) > 1
+
+
+def _generate_weight_master(
+    base_path: str,
+    target: str,
+    weight: int,
+    style: str,
+    family_name: str,
+    desired: float,
+    areas: dict[str, float],
+    signatures: dict[str, str],
+    default_orientation: int,
+) -> dict[str, Any]:
+    base_path = Path(base_path)
+    target = Path(target)
+    started = time.monotonic()
+    adjusted = {}
+    with Font.open(base_path) as font:
+        for name in font.keys():
+            glyph = font[name]
+            if glyph.contours:
+                base_area = areas[name]
+                orientation = 1 if base_area < 0 else (-1 if base_area > 0 else default_orientation)
+                if weight == 100 and not glyph.components and abs(base_area) > 1e-6:
+                    actual = _apply_safe_thin_delta(glyph, base_area, orientation, desired)
+                    if abs(actual - desired) > 1e-6:
+                        adjusted[name] = round(actual, 6)
+                elif weight == 900 and not glyph.components and abs(base_area) > 1e-6:
+                    actual = _apply_safe_black_delta(glyph, base_area, orientation, desired)
+                    if abs(actual - desired) > 1e-6:
+                        adjusted[name] = round(actual, 6)
+                else:
+                    _apply_weight_delta(glyph, desired, orientation)
+            if _structure_digest(glyph) != signatures[name]:
+                raise ValueError(f'{name} {style}: weight transform changed glyph structure.')
+        _set_master_info(font, family_name, style, weight)
+        font.save(target, overwrite=True)
+    return dict(
+        weight=weight,
+        style=style,
+        path=str(target),
+        offset=desired,
+        adjusted_offsets=adjusted,
+        seconds=round(time.monotonic() - started, 1),
+    )
+
+
 def _generate_masters(
-    root: Path, family_key: str, work: Path, base_path: Path, base_metrics: dict[str, Any]
+    root: Path, family_key: str, work: Path, base_path: Path, base_metrics: dict[str, Any], jobs: int | None = None
 ) -> tuple[list[tuple[int, str, Path]], dict[str, Any]]:
     spec = FAMILIES[family_key]
     family = spec['family']
@@ -582,45 +636,38 @@ def _generate_masters(
     generated: dict[str, Any] = {
         'Regular': dict(
             weight=AXIS_DEFAULT,
+            style='Regular',
             path=base_path.relative_to(root).as_posix(),
             offset=0.0,
             adjusted_offsets={},
             seconds=0.0,
         )
     }
+    requests = []
     for weight, style in ((100, 'Thin'), (900, 'Black')):
         target = work / f'{family}-{style}.ufo'
-        started = time.monotonic()
-        adjusted = {}
-        with Font.open(base_path) as font:
-            for name in font.keys():
-                glyph = font[name]
-                if glyph.contours:
-                    base_area = base_metrics['areas'][name]
-                    orientation = 1 if base_area < 0 else (-1 if base_area > 0 else base_metrics['default_orientation'])
-                    desired = WEIGHT_MASTER_OFFSETS[weight]
-                    if weight == 100 and not glyph.components and abs(base_area) > 1e-6:
-                        actual = _apply_safe_thin_delta(glyph, base_area, orientation, desired)
-                        if abs(actual - desired) > 1e-6:
-                            adjusted[name] = round(actual, 6)
-                    elif weight == 900 and not glyph.components and abs(base_area) > 1e-6:
-                        actual = _apply_safe_black_delta(glyph, base_area, orientation, desired)
-                        if abs(actual - desired) > 1e-6:
-                            adjusted[name] = round(actual, 6)
-                    else:
-                        _apply_weight_delta(glyph, desired, orientation)
-                if _structure_digest(glyph) != base_metrics['signatures'][name]:
-                    raise ValueError(f'{name} {style}: weight transform changed glyph structure.')
-            _set_master_info(font, family_name, style, weight)
-            font.save(target, overwrite=True)
-        masters.append((weight, style, target))
-        generated[style] = dict(
-            weight=weight,
-            path=target.relative_to(root).as_posix(),
-            offset=WEIGHT_MASTER_OFFSETS[weight],
-            adjusted_offsets=adjusted,
-            seconds=round(time.monotonic() - started, 1),
+        arguments = (
+            str(base_path),
+            str(target),
+            weight,
+            style,
+            family_name,
+            WEIGHT_MASTER_OFFSETS[weight],
+            base_metrics['areas'],
+            base_metrics['signatures'],
+            base_metrics['default_orientation'],
         )
+        requests.append((weight, style, target, arguments))
+    if _use_parallel(jobs, len(base_metrics['glyph_names'])):
+        with ProcessPoolExecutor(max_workers=2) as executor:
+            futures = [executor.submit(_generate_weight_master, *arguments) for _, _, _, arguments in requests]
+            results = [future.result() for future in futures]
+    else:
+        results = [_generate_weight_master(*arguments) for _, _, _, arguments in requests]
+    for (weight, style, target, _), result in zip(requests, results):
+        result['path'] = target.relative_to(root).as_posix()
+        masters.append((weight, style, target))
+        generated[style] = result
     masters.sort()
     return masters, generated
 
@@ -663,6 +710,54 @@ def _compile_variable(designspace: Path, output: Path, compiler: str = 'fontc') 
         raise ValueError(f'Unsupported compiler: {compiler}')
     subprocess.run(command, check=True)
     return command
+
+
+def _add_stat_axis_values(compiled: Path) -> dict[str, Any]:
+    """Create 9 Format 1 wght STAT AxisValue records reusing fvar instance names.
+
+    Raises ValueError when STAT AxisValue records already exist (fail-closed).
+    """
+    with TTFont(compiled) as font:
+        if 'STAT' not in font or 'fvar' not in font:
+            missing = [tag for tag in ('STAT', 'fvar') if tag not in font]
+            raise ValueError(f'compiled font lacks required tables for STAT AxisValue postprocess: {missing}')
+        stat = font['STAT'].table
+        name_table = font['name']
+        instance_names = {
+            instance.coordinates['wght']: instance.subfamilyNameID
+            for instance in font['fvar'].instances
+            if 'wght' in instance.coordinates
+        }
+        records = []
+        summary_values = []
+        for weight, style in NAMED_INSTANCES:
+            if weight not in instance_names:
+                raise ValueError(f'fvar lacks named instance for wght {weight} ({style})')
+            name_id = instance_names[weight]
+            flags = 0x0002 if weight == AXIS_DEFAULT else 0
+            record = otTables.AxisValue()
+            record.Format = 1
+            record.AxisIndex = 0
+            record.Value = weight
+            record.ValueNameID = name_id
+            record.Flags = flags
+            records.append(record)
+            summary_values.append({'weight': weight, 'name': name_table.getDebugName(name_id), 'flags': flags})
+        value_array = getattr(stat, 'AxisValueArray', None)
+        existing = getattr(value_array, 'AxisValue', None) or []
+        existing_count = getattr(stat, 'AxisValueCount', 0) or 0
+        if existing or existing_count:
+            raise ValueError(
+                f'compiled font already has STAT AxisValue records '
+                f'(count={existing_count}, records={len(existing)}); refusing to append'
+            )
+        if value_array is None:
+            value_array = otTables.AxisValueArray()
+            stat.AxisValueArray = value_array
+        value_array.AxisValue = records
+        stat.AxisValueCount = len(records)
+        font.save(compiled)
+    return {'axis_values': stat.AxisValueCount, 'values': summary_values}
 
 
 def _check_widths_and_cmap(instance: Any, base_metrics: dict[str, Any], label: str, errors: list[str]) -> None:
@@ -913,18 +1008,149 @@ def _check_stat(font: Any, errors: list[str]) -> dict[str, Any]:
         if not name_table.getDebugName(axis.AxisNameID):
             errors.append(f'STAT axis nameID {axis.AxisNameID} does not resolve')
     count = getattr(stat, 'AxisValueCount', 0)
-    values = getattr(getattr(stat, 'AxisValueArray', None), 'AxisValue', None) or []
-    if len(values) != count:
-        errors.append(f'STAT AxisValue count mismatch: header {count}, records {len(values)}')
+    records = getattr(getattr(stat, 'AxisValueArray', None), 'AxisValue', None) or []
+    if len(records) != count:
+        errors.append(f'STAT AxisValue count mismatch: header {count}, records {len(records)}')
+    expected_weights = {weight: style for weight, style in NAMED_INSTANCES}
+    values: dict[int | float, dict[str, Any]] = {}
+    duplicates = set()
+    for record in records:
+        record_format = getattr(record, 'Format', None)
+        if record_format != 1:
+            errors.append(f'STAT AxisValue coordinates unsupported format {record_format}')
+            continue
+        axis_index = getattr(record, 'AxisIndex', None)
+        if axis_index != 0:
+            errors.append(f'STAT AxisValue coordinates AxisIndex {axis_index} is not 0')
+        coordinate = getattr(record, 'Value', None)
+        if not isinstance(coordinate, (int, float)):
+            errors.append(f'STAT AxisValue coordinates invalid value {coordinate!r}')
+            continue
+        if float(coordinate).is_integer():
+            coordinate = int(coordinate)
+        if coordinate in values:
+            duplicates.add(coordinate)
+        name_id = getattr(record, 'ValueNameID', None)
+        values[coordinate] = {
+            'name': name_table.getDebugName(name_id) if name_id is not None else None,
+            'flags': getattr(record, 'Flags', 0) or 0,
+        }
+    if duplicates:
+        errors.append(f'STAT AxisValue coordinates duplicated: {sorted(duplicates)}')
+    expected_coordinates = set(expected_weights)
+    actual_coordinates = set(values)
+    if actual_coordinates != expected_coordinates:
+        missing = sorted(expected_coordinates - actual_coordinates)
+        extra = sorted(actual_coordinates - expected_coordinates, key=repr)
+        errors.append(f'STAT AxisValue coordinates differ: missing={missing} unexpected={extra}')
+    for coordinate, style in expected_weights.items():
+        if coordinate not in values:
+            continue
+        name = values[coordinate]['name']
+        if name != style:
+            errors.append(f'STAT AxisValue name mismatch at {coordinate}: expected {style!r}, got {name!r}')
+    for coordinate, entry in values.items():
+        flags = entry['flags']
+        expected_flags = 0x0002 if coordinate == AXIS_DEFAULT else 0
+        if flags != expected_flags:
+            errors.append(
+                f'STAT AxisValue flags mismatch at {coordinate}: expected {expected_flags:#06x}, got {flags:#06x}'
+            )
     fallback_id = getattr(stat, 'ElidedFallbackNameID', None)
     if fallback_id and not name_table.getDebugName(fallback_id):
         errors.append(f'STAT ElidedFallbackNameID {fallback_id} does not resolve')
-    return dict(version=f'{stat.Version:#010x}', axes=axis_tags, axis_values=count)
+    return dict(version=f'{stat.Version:#010x}', axes=axis_tags, axis_values=count, values=values)
 
 
-def _validate_compiled(compiled: Path, base_metrics: dict[str, Any], report: dict[str, Any]) -> dict[str, Any]:
+_WORKER_VALIDATION_CONTEXT: dict[str, Any] = {}
+
+
+def _init_validation_worker(compiled: str, payload: dict[str, Any], endpoint_weights: tuple[int, ...]) -> None:
+    _WORKER_VALIDATION_CONTEXT['compiled'] = compiled
+    _WORKER_VALIDATION_CONTEXT['payload'] = payload
+    _WORKER_VALIDATION_CONTEXT['endpoint_weights'] = endpoint_weights
+
+
+def _validate_weight_task(weight: int) -> dict[str, Any]:
+    return _validate_sample_weight(
+        _WORKER_VALIDATION_CONTEXT['compiled'],
+        weight,
+        _WORKER_VALIDATION_CONTEXT['payload'],
+        _WORKER_VALIDATION_CONTEXT['endpoint_weights'],
+    )
+
+
+def _validate_sample_weight(
+    compiled: str, weight: int, payload: dict[str, Any], endpoint_weights: tuple[int, ...]
+) -> dict[str, Any]:
+    errors: list[str] = []
+    seconds = dict(instantiate=0.0, sample_areas=0.0, full_geometry=0.0)
+    with TTFont(compiled) as variable:
+        instantiate_started = time.monotonic()
+        instance = instantiateVariableFont(variable, {'wght': weight})
+        seconds['instantiate'] = round(time.monotonic() - instantiate_started, 3)
+        with instance:
+            label = f'wght {weight}'
+            _check_widths_and_cmap(instance, payload, label, errors)
+            glyph_set = instance.getGlyphSet()
+            sample_started = time.monotonic()
+            sample_areas = {}
+            for code, name in payload['samples'].items():
+                pen = AreaPen(glyph_set)
+                glyph_set[name].draw(pen)
+                area = pen.value
+                base_area = payload['areas'].get(name, 0.0)
+                if not math.isfinite(area) or abs(area) < 1e-6 or area * base_area <= 0:
+                    errors.append(f'{label}: sample {name} has invalid area {area}')
+                sample_areas[name] = area
+            seconds['sample_areas'] = round(time.monotonic() - sample_started, 3)
+            endpoint = None
+            if weight in endpoint_weights:
+                geometry_started = time.monotonic()
+                nonempty = [name for name, value in payload['areas'].items() if abs(value) > 1e-6]
+                bad = 0
+                for name in nonempty:
+                    pen = AreaPen(glyph_set)
+                    glyph_set[name].draw(pen)
+                    area = pen.value
+                    base_area = payload['areas'][name]
+                    if not math.isfinite(area) or abs(area) < 1e-6 or area * base_area <= 0:
+                        bad += 1
+                        if bad <= 5:
+                            errors.append(f'{label}: glyph {name} collapsed or reversed area={area}')
+                        continue
+                    ratio = area / base_area
+                    if weight == 400:
+                        if not (0.98 <= ratio <= 1.02):
+                            bad += 1
+                            if bad <= 5:
+                                errors.append(f'{label}: base glyph {name} area ratio {ratio}')
+                    elif weight == 100:
+                        if not (0.05 <= ratio < 1.0):
+                            bad += 1
+                            if bad <= 5:
+                                errors.append(f'{label}: thin glyph {name} area ratio {ratio}')
+                    elif weight == 900:
+                        if not (1.0 < ratio <= 6.0):
+                            bad += 1
+                            if bad <= 5:
+                                errors.append(f'{label}: black glyph {name} area ratio {ratio}')
+                if bad:
+                    errors.append(f'{label}: {bad} full geometry failures')
+                seconds['full_geometry'] = round(time.monotonic() - geometry_started, 3)
+                endpoint = dict(glyphs=len(nonempty), failures=bad)
+    return dict(weight=weight, errors=errors, sample_areas=sample_areas, endpoint=endpoint, seconds=seconds)
+
+
+def _validate_compiled(
+    compiled: Path, base_metrics: dict[str, Any], report: dict[str, Any], jobs: int | None = None
+) -> dict[str, Any]:
     errors: list[str] = []
     checks: dict[str, Any] = {}
+    timings = report.get('timings')
+    part_keys = ('instantiate', 'sample_areas', 'full_geometry')
+    parts_target = timings.setdefault('validate_parts', {}) if isinstance(timings, dict) else None
+    parts_totals = {key: float(parts_target.get(key, 0.0)) for key in part_keys} if parts_target is not None else None
     with TTFont(compiled) as variable:
         axes = {axis.axisTag: (axis.minValue, axis.defaultValue, axis.maxValue) for axis in variable['fvar'].axes}
         checks['axes'] = axes
@@ -979,61 +1205,42 @@ def _validate_compiled(compiled: Path, base_metrics: dict[str, Any], report: dic
         checks['vertical'] = _check_vertical(variable, base_metrics, errors)
         checks['stat'] = _check_stat(variable, errors)
         checks['tables'] = sorted(variable.keys())
+        payload = {
+            key: base_metrics[key]
+            for key in ('glyph_set', 'unicode_map', 'widths', 'heights', 'empty', 'areas', 'samples', 'unitsPerEm')
+        }
+        endpoint_weights = (100, 400, 900)
+        if _use_parallel(jobs, len(base_metrics['glyph_names'])):
+            workers = min(jobs, os.cpu_count() or 1) if jobs is not None and jobs > 1 else min(4, os.cpu_count() or 1)
+            with ProcessPoolExecutor(
+                max_workers=max(workers, 1),
+                initializer=_init_validation_worker,
+                initargs=(str(compiled), payload, endpoint_weights),
+            ) as executor:
+                results = list(executor.map(_validate_weight_task, SAMPLE_WEIGHTS))
+        else:
+            results = [
+                _validate_sample_weight(str(compiled), weight, payload, endpoint_weights) for weight in SAMPLE_WEIGHTS
+            ]
         areas_by_weight: dict[int, dict[str, float]] = {}
-        endpoint_area_checks = {100, 400, 900}
         sample_names = list(base_metrics['samples'].items())
-        for weight in SAMPLE_WEIGHTS:
-            with instantiateVariableFont(variable, {'wght': weight}) as instance:
-                label = f'wght {weight}'
-                _check_widths_and_cmap(instance, base_metrics, label, errors)
-                glyph_set = instance.getGlyphSet()
-                sample_areas = {}
-                for code, name in sample_names:
-                    pen = AreaPen(glyph_set)
-                    glyph_set[name].draw(pen)
-                    area = pen.value
-                    base_area = base_metrics['areas'].get(name, 0.0)
-                    if not math.isfinite(area) or abs(area) < 1e-6 or area * base_area <= 0:
-                        errors.append(f'{label}: sample {name} has invalid area {area}')
-                    sample_areas[name] = area
-                areas_by_weight[weight] = sample_areas
-                if weight in endpoint_area_checks:
-                    nonempty = [name for name, value in base_metrics['areas'].items() if abs(value) > 1e-6]
-                    bad = 0
-                    for name in nonempty:
-                        pen = AreaPen(glyph_set)
-                        glyph_set[name].draw(pen)
-                        area = pen.value
-                        base_area = base_metrics['areas'][name]
-                        if not math.isfinite(area) or abs(area) < 1e-6 or area * base_area <= 0:
-                            bad += 1
-                            if bad <= 5:
-                                errors.append(f'{label}: glyph {name} collapsed or reversed area={area}')
-                            continue
-                        ratio = area / base_area
-                        if weight == 400:
-                            if not (0.98 <= ratio <= 1.02):
-                                bad += 1
-                                if bad <= 5:
-                                    errors.append(f'{label}: base glyph {name} area ratio {ratio}')
-                        elif weight == 100:
-                            if not (0.05 <= ratio < 1.0):
-                                bad += 1
-                                if bad <= 5:
-                                    errors.append(f'{label}: thin glyph {name} area ratio {ratio}')
-                        elif weight == 900:
-                            if not (1.0 < ratio <= 6.0):
-                                bad += 1
-                                if bad <= 5:
-                                    errors.append(f'{label}: black glyph {name} area ratio {ratio}')
-                    checks[f'full_geometry_{weight}'] = dict(glyphs=len(nonempty), failures=bad)
-                    if bad:
-                        errors.append(f'{label}: {bad} full geometry failures')
+        for result in results:
+            weight = result['weight']
+            errors.extend(result['errors'])
+            areas_by_weight[weight] = result['sample_areas']
+            if parts_totals is not None:
+                for key in part_keys:
+                    parts_totals[key] = round(parts_totals[key] + result['seconds'][key], 3)
+            if result['endpoint'] is not None:
+                checks[f'full_geometry_{weight}'] = result['endpoint']
         checks['sample_areas'] = {str(weight): areas for weight, areas in areas_by_weight.items()}
         for name in [name for _, name in sample_names]:
             values = [abs(areas_by_weight[weight][name]) for weight in SAMPLE_WEIGHTS]
             if any(values[i] >= values[i + 1] for i in range(len(values) - 1)):
                 errors.append(f'sample {name}: weight areas are not strictly increasing')
+    if parts_target is not None:
+        for key in part_keys:
+            parts_target[key] = parts_totals[key]
     checks['errors'] = errors
     report['checks'] = checks
     report['errors'] = errors
@@ -1163,6 +1370,7 @@ def build_family(
     compiler: str = 'fontc',
     clean_work: bool = False,
     verbose: bool = True,
+    jobs: int | None = None,
 ) -> bool:
     """Build and validate one family atomically; preserve failure reports."""
     config = _family(root, family_key)
@@ -1172,20 +1380,40 @@ def build_family(
         family_key=family_key,
         family_name=config['family_name'],
         compiler=compiler,
+        jobs='auto' if jobs is None else jobs,
         mono=config['mono'],
         collection=config['collection'],
         revisions=_revisions(root),
         passed=False,
         axis=dict(tag='wght', minimum=AXIS_MIN, default=AXIS_DEFAULT, maximum=AXIS_MAX, instances=NAMED_INSTANCES),
-        transform=dict(method='miter-normal-offset', offsets=WEIGHT_MASTER_OFFSETS, miter_limit=MITER_LIMIT),
+        transform=dict(
+            method='miter-normal-offset',
+            offsets=WEIGHT_MASTER_OFFSETS,
+            miter_limit=MITER_LIMIT,
+            black_base_offset=BLACK_BASE_OFFSET,
+            black_contour_budget=BLACK_CONTOUR_BUDGET,
+            min_hole_ratio=MIN_HOLE_RATIO,
+            min_thin_ratio=MIN_THIN_RATIO,
+        ),
         compile_flags=list(COMPILE_FLAGS if compiler == 'fontmake' else FONTC_FLAGS),
         checks={},
         errors=[],
+        timings=dict(
+            prepare_base=0.0,
+            collect_base_metrics=0.0,
+            generate_masters=0.0,
+            designspace=0.0,
+            compile=0.0,
+            validate=0.0,
+            validate_parts=dict(instantiate=0.0, sample_areas=0.0, full_geometry=0.0),
+        ),
     )
     started = time.monotonic()
     work = config['work']
     work.mkdir(parents=True, exist_ok=True)
     try:
+        if jobs is not None and jobs < 1:
+            raise ValueError(f'jobs must be >= 1, got {jobs}')
         if compiler not in COMPILERS:
             raise ValueError(f'Unsupported compiler: {compiler}')
         metadata = _verify_pinned_inputs(root)
@@ -1205,10 +1433,14 @@ def build_family(
         report['upstream_inputs_sha256'] = fingerprint(upstream_inputs)
         if verbose:
             print(f'Preparing {config["family"]} base Regular 400', flush=True)
+        stage_started = time.monotonic()
         base_path = _prepare_base(root, family_key, work)
+        report['timings']['prepare_base'] = round(time.monotonic() - stage_started, 3)
         if _input_hashes(root, inputs) != hashes_before:
             raise ValueError('Source inputs changed during base preparation.')
+        stage_started = time.monotonic()
         base_metrics = _collect_base_metrics(base_path)
+        report['timings']['collect_base_metrics'] = round(time.monotonic() - stage_started, 3)
         report['base_stats'] = dict(
             glyphs=len(base_metrics['glyph_names']),
             points=base_metrics['points'],
@@ -1222,10 +1454,14 @@ def build_family(
         )
         if verbose:
             print(f'Generating {config["family"]} masters', flush=True)
-        masters, generated = _generate_masters(root, family_key, work, base_path, base_metrics)
+        stage_started = time.monotonic()
+        masters, generated = _generate_masters(root, family_key, work, base_path, base_metrics, jobs=jobs)
+        report['timings']['generate_masters'] = round(time.monotonic() - stage_started, 3)
         report['masters'] = generated
         designspace = work / f'{config["stem"]}.designspace'
+        stage_started = time.monotonic()
         _write_designspace(designspace, config['family_name'], masters)
+        report['timings']['designspace'] = round(time.monotonic() - stage_started, 3)
         if _input_hashes(root, inputs) != hashes_before:
             raise ValueError('Source inputs changed during master generation.')
         output = config['output']
@@ -1236,15 +1472,24 @@ def build_family(
                 print(f'Compiling {config["family"]} variable font', flush=True)
             compile_started = time.monotonic()
             command = _compile_variable(designspace, compiled, compiler=compiler)
-            report['compile_seconds'] = round(time.monotonic() - compile_started, 1)
+            compile_seconds = round(time.monotonic() - compile_started, 1)
+            report['compile_seconds'] = compile_seconds
+            report['timings']['compile'] = compile_seconds
             report['compile_command'] = command
             if _input_hashes(root, inputs) != hashes_before:
                 raise ValueError('Source inputs changed during compilation.')
+            stat_started = time.monotonic()
+            report['stat_postprocess'] = _add_stat_axis_values(compiled)
+            report['stat_postprocess']['seconds'] = round(time.monotonic() - stat_started, 3)
             if verbose:
                 print(f'Validating {config["family"]} variable font', flush=True)
             validation_started = time.monotonic()
-            _validate_compiled(compiled, base_metrics, report)
-            report['validation_seconds'] = round(time.monotonic() - validation_started, 1)
+            try:
+                _validate_compiled(compiled, base_metrics, report, jobs=jobs)
+            finally:
+                validation_seconds = round(time.monotonic() - validation_started, 1)
+                report['validation_seconds'] = validation_seconds
+                report['timings']['validate'] = validation_seconds
             if _input_hashes(root, inputs) != hashes_before:
                 raise ValueError('Source inputs changed during validation.')
             output_hash = fingerprint(compiled)
@@ -1321,6 +1566,16 @@ def build_family(
     return bool(report['passed'])
 
 
+def _positive_jobs(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(f'invalid int value: {text!r}') from error
+    if value < 1:
+        raise argparse.ArgumentTypeError(f'jobs must be >= 1, got {value}')
+    return value
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -1334,6 +1589,12 @@ def main() -> int:
         choices=list(COMPILERS),
         default='fontc',
         help='Font compiler backend (default: fontc; fontmake fallback requires uv sync --extra fontmake)',
+    )
+    parser.add_argument(
+        '--jobs',
+        type=_positive_jobs,
+        default=None,
+        help='Max validation worker processes (masters use 2 workers when parallel); default: auto; 1 disables parallelism; must be >= 1',
     )
     cleanup = parser.add_mutually_exclusive_group()
     cleanup.add_argument(
@@ -1352,7 +1613,8 @@ def main() -> int:
         results = [clean_family_intermediates(ROOT, family_key) for family_key in families]
         return 0 if all(item['complete'] for item in results) else 1
     results = [
-        build_family(ROOT, family_key, compiler=args.compiler, clean_work=args.clean_work) for family_key in families
+        build_family(ROOT, family_key, compiler=args.compiler, clean_work=args.clean_work, jobs=args.jobs)
+        for family_key in families
     ]
     return 0 if all(results) else 1
 

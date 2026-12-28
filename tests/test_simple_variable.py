@@ -1,9 +1,12 @@
 """Regression tests for the simplified single-base variable WenKai builder."""
 
 import copy
+from contextlib import redirect_stderr
 import hashlib
 import importlib.util
+import io
 import json
+import os
 from pathlib import Path
 import plistlib
 import sys
@@ -54,12 +57,12 @@ def make_font(path, style, width, glyphs, *, meta=False):
     font.save(path)
 
 
-def zip_ufo(ufo, target):
+def zip_ufo(ufo, target, style='Regular'):
     target.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(target, 'w') as archive:
         for file in ufo.rglob('*'):
             if file.is_file():
-                archive.write(file, 'Regular.ufo/' + file.relative_to(ufo).as_posix())
+                archive.write(file, f'{style}.ufo/' + file.relative_to(ufo).as_posix())
 
 
 class SimpleVariableTests(unittest.TestCase):
@@ -209,6 +212,37 @@ class SimpleVariableTests(unittest.TestCase):
                 self.assertEqual(report['checks']['vertical']['vmtx_mismatches'], 0)
                 self.assertEqual(report['checks']['vertical']['vmtx_entries'], len(expected_glyphs[family_key]))
                 self.assertEqual(report['checks']['stat']['axes'], ['wght'])
+                expected_stat_values = {
+                    '100': {'name': 'Thin', 'flags': 0},
+                    '200': {'name': 'ExtraLight', 'flags': 0},
+                    '300': {'name': 'Light', 'flags': 0},
+                    '400': {'name': 'Regular', 'flags': 2},
+                    '500': {'name': 'Medium', 'flags': 0},
+                    '600': {'name': 'SemiBold', 'flags': 0},
+                    '700': {'name': 'Bold', 'flags': 0},
+                    '800': {'name': 'ExtraBold', 'flags': 0},
+                    '900': {'name': 'Black', 'flags': 0},
+                }
+                self.assertEqual(report['checks']['stat']['axis_values'], 9)
+                self.assertEqual(report['checks']['stat']['values'], expected_stat_values)
+                self.assertEqual(report['stat_postprocess']['axis_values'], 9)
+                self.assertIsInstance(report['stat_postprocess']['seconds'], (int, float))
+                self.assertGreaterEqual(report['stat_postprocess']['seconds'], 0)
+                self.assertEqual(
+                    report['stat_postprocess']['values'],
+                    [
+                        {'weight': weight, 'name': entry['name'], 'flags': entry['flags']}
+                        for weight, entry in ((int(key), value) for key, value in expected_stat_values.items())
+                    ],
+                )
+                expected_master_keys = {'weight', 'style', 'path', 'offset', 'adjusted_offsets', 'seconds'}
+                for style in ('Regular', 'Thin', 'Black'):
+                    self.assertEqual(set(report['masters'][style]), expected_master_keys)
+                    self.assertEqual(report['masters'][style]['style'], style)
+                self.assertEqual(report['transform']['black_base_offset'], simple.BLACK_BASE_OFFSET)
+                self.assertEqual(report['transform']['black_contour_budget'], simple.BLACK_CONTOUR_BUDGET)
+                self.assertEqual(report['transform']['min_hole_ratio'], simple.MIN_HOLE_RATIO)
+                self.assertEqual(report['transform']['min_thin_ratio'], simple.MIN_THIN_RATIO)
                 output = self.root / report['output']['path']
                 self.assertTrue(output.is_file())
                 self.assertEqual(report['output']['sha256'], simple.fingerprint(output))
@@ -247,6 +281,167 @@ class SimpleVariableTests(unittest.TestCase):
                         with instantiateVariableFont(font, {'wght': weight}) as instance:
                             self.assertEqual(set(instance.getGlyphSet().keys()), expected_glyphs[family_key])
 
+    def test_build_reports_stage_timings(self):
+        self.assertTrue(simple.build_family(self.root, 'wenkai', verbose=False))
+        report = json.loads((self.root / 'sources/build-vf/reports/simple-wenkai.json').read_text(encoding='utf-8'))
+        timings = report['timings']
+        required = {
+            'prepare_base',
+            'collect_base_metrics',
+            'generate_masters',
+            'designspace',
+            'compile',
+            'validate',
+            'validate_parts',
+        }
+        self.assertGreaterEqual(set(timings), required)
+        parts = timings['validate_parts']
+        self.assertGreaterEqual(set(parts), {'instantiate', 'sample_areas', 'full_geometry'})
+        for value in [timings[key] for key in required - {'validate_parts'}] + [
+            parts[key] for key in ('instantiate', 'sample_areas', 'full_geometry')
+        ]:
+            self.assertIsInstance(value, (int, float))
+            self.assertGreaterEqual(value, 0)
+        self.assertEqual(timings['compile'], report['compile_seconds'])
+        self.assertEqual(timings['validate'], report['validation_seconds'])
+
+    def test_failed_validation_records_validate_timings(self):
+        real_check_stat = simple._check_stat
+
+        def failing_check_stat(font, errors):
+            summary = real_check_stat(font, errors)
+            errors.append('synthetic validation failure')
+            return summary
+
+        with patch.object(simple, '_check_stat', side_effect=failing_check_stat):
+            self.assertFalse(simple.build_family(self.root, 'wenkai', verbose=False))
+        report = json.loads((self.root / 'sources/build-vf/reports/simple-wenkai.json').read_text(encoding='utf-8'))
+        self.assertFalse(report['passed'])
+        self.assertIn('synthetic validation failure', report['error']['message'])
+        self.assertIn('validate', report['timings'])
+        self.assertEqual(report['timings']['validate'], report['validation_seconds'])
+        self.assertIsInstance(report['validation_seconds'], (int, float))
+        self.assertGreaterEqual(report['validation_seconds'], 0)
+        parts = report['timings']['validate_parts']
+        for key in ('instantiate', 'sample_areas', 'full_geometry'):
+            self.assertIn(key, parts)
+            self.assertIsInstance(parts[key], (int, float))
+            self.assertGreaterEqual(parts[key], 0)
+
+    def test_use_parallel_truth_table_requires_multicore_for_auto(self):
+        threshold = simple.PARALLEL_GLYPH_THRESHOLD
+        with patch.object(simple.os, 'cpu_count', return_value=4):
+            self.assertFalse(simple._use_parallel(None, threshold - 1))
+            self.assertTrue(simple._use_parallel(None, threshold))
+            self.assertFalse(simple._use_parallel(1, threshold * 2))
+            self.assertTrue(simple._use_parallel(2, 1))
+        with patch.object(simple.os, 'cpu_count', return_value=1):
+            self.assertFalse(simple._use_parallel(None, threshold))
+            self.assertTrue(simple._use_parallel(2, 1))
+        with patch.object(simple.os, 'cpu_count', return_value=None):
+            self.assertFalse(simple._use_parallel(None, threshold))
+        self.assertFalse(simple._use_parallel(0, threshold * 2))
+
+    def test_non_positive_jobs_fails_closed_and_cli_rejects(self):
+        for jobs in (0, -2):
+            with self.subTest(jobs=jobs):
+                with patch.object(simple, '_compile_variable') as compile_mock:
+                    self.assertFalse(simple.build_family(self.root, 'wenkai', verbose=False, jobs=jobs))
+                compile_mock.assert_not_called()
+                report = json.loads(
+                    (self.root / 'sources/build-vf/reports/simple-wenkai.json').read_text(encoding='utf-8')
+                )
+                self.assertFalse(report['passed'])
+                self.assertEqual(report['error']['type'], 'ValueError')
+                self.assertIn('jobs must be >= 1', report['error']['message'])
+        with patch.object(sys, 'argv', ['build_simple_variable.py', '--jobs', '0']):
+            with redirect_stderr(io.StringIO()) as stderr:
+                with self.assertRaises(SystemExit) as raised:
+                    simple.main()
+        self.assertEqual(raised.exception.code, 2)
+        self.assertIn('jobs must be >= 1', stderr.getvalue())
+
+    def test_stat_postprocess_fails_closed_on_existing_axis_values(self):
+        self.assertTrue(simple.build_family(self.root, 'wenkai', verbose=False))
+        report = json.loads((self.root / 'sources/build-vf/reports/simple-wenkai.json').read_text(encoding='utf-8'))
+        self.assertEqual(report['stat_postprocess']['axis_values'], 9)
+        self.assertIsInstance(report['stat_postprocess']['seconds'], (int, float))
+        self.assertGreaterEqual(report['stat_postprocess']['seconds'], 0)
+        copy_path = self.root / 'existing-stat.ttf'
+        copy_path.write_bytes((self.root / report['output']['path']).read_bytes())
+        with self.assertRaisesRegex(ValueError, 'already has STAT AxisValue records'):
+            simple._add_stat_axis_values(copy_path)
+        with TTFont(copy_path) as font:
+            stat = font['STAT'].table
+            records = stat.AxisValueArray.AxisValue
+            self.assertEqual(stat.AxisValueCount, 9)
+            self.assertEqual(len(records), 9)
+            self.assertEqual(sorted(record.Value for record in records), list(range(100, 1000, 100)))
+
+    def test_parallel_build_matches_sequential_fixture(self):
+        report_path = self.root / 'sources/build-vf/reports/simple-wenkai.json'
+        self.assertTrue(simple.build_family(self.root, 'wenkai', verbose=False, jobs=1))
+        sequential = json.loads(report_path.read_text(encoding='utf-8'))
+        self.assertTrue(sequential['passed'], sequential)
+        self.assertEqual(sequential['errors'], [])
+        self.assertEqual(sequential['jobs'], 1)
+
+        calls = []
+        real_pool = simple.ProcessPoolExecutor
+
+        def recording_pool(*args, **kwargs):
+            calls.append(kwargs.get('max_workers'))
+            return real_pool(*args, **kwargs)
+
+        with patch.object(simple, 'ProcessPoolExecutor', side_effect=recording_pool):
+            self.assertTrue(simple.build_family(self.root, 'wenkai', verbose=False, jobs=2))
+        self.assertEqual(calls, [2, min(2, os.cpu_count() or 1)])
+        parallel = json.loads(report_path.read_text(encoding='utf-8'))
+        self.assertTrue(parallel['passed'], parallel)
+        self.assertEqual(parallel['errors'], [])
+        self.assertEqual(parallel['jobs'], 2)
+        self.assertEqual(parallel['checks']['errors'], [])
+        self.assertEqual(parallel['checks']['stat'], sequential['checks']['stat'])
+        self.assertEqual(parallel['checks']['sample_areas'], sequential['checks']['sample_areas'])
+        for weight in (100, 400, 900):
+            key = f'full_geometry_{weight}'
+            self.assertIn(key, parallel['checks'])
+            self.assertEqual(parallel['checks'][key], sequential['checks'][key])
+        self.assertEqual(
+            [key for key in parallel['checks'] if key.startswith('full_geometry_')],
+            [key for key in sequential['checks'] if key.startswith('full_geometry_')],
+        )
+        for style in ('Regular', 'Thin', 'Black'):
+            self.assertEqual(
+                {key: value for key, value in parallel['masters'][style].items() if key != 'seconds'},
+                {key: value for key, value in sequential['masters'][style].items() if key != 'seconds'},
+            )
+        required = {
+            'prepare_base',
+            'collect_base_metrics',
+            'generate_masters',
+            'designspace',
+            'compile',
+            'validate',
+            'validate_parts',
+        }
+        for report in (sequential, parallel):
+            self.assertGreaterEqual(set(report['timings']), required)
+            self.assertGreaterEqual(
+                set(report['timings']['validate_parts']), {'instantiate', 'sample_areas', 'full_geometry'}
+            )
+            self.assertEqual(report['timings']['compile'], report['compile_seconds'])
+            self.assertEqual(report['timings']['validate'], report['validation_seconds'])
+
+        with patch.object(simple, 'ProcessPoolExecutor') as pool_mock:
+            self.assertTrue(simple.build_family(self.root, 'wenkai', verbose=False))
+            pool_mock.assert_not_called()
+        automatic = json.loads(report_path.read_text(encoding='utf-8'))
+        self.assertTrue(automatic['passed'], automatic)
+        self.assertEqual(automatic['errors'], [])
+        self.assertEqual(automatic['jobs'], 'auto')
+        self.assertEqual(automatic['checks']['sample_areas'], sequential['checks']['sample_areas'])
+
     def test_failed_build_preserves_previous_output_and_machine_report(self):
         output = self.root / 'fonts/VF/WenKaiVF[wght].ttf'
         output.parent.mkdir(parents=True, exist_ok=True)
@@ -274,6 +469,13 @@ class SimpleVariableTests(unittest.TestCase):
         self.assertIn('--keep-direction', report['compile_command'])
         self.assertIn('--no-production-names', report['compile_command'])
         self.assertTrue(Path(report['compile_command'][0]).name.lower().startswith('fontc'))
+        self.assertEqual(report['stat_postprocess']['axis_values'], 9)
+        self.assertIsInstance(report['stat_postprocess']['seconds'], (int, float))
+        self.assertGreaterEqual(report['stat_postprocess']['seconds'], 0)
+        expected_master_keys = {'weight', 'style', 'path', 'offset', 'adjusted_offsets', 'seconds', 'sha256'}
+        for style in ('Regular', 'Thin', 'Black'):
+            self.assertEqual(set(provenance['masters'][style]), expected_master_keys)
+            self.assertEqual(provenance['masters'][style]['style'], style)
         output = self.root / report['output']['path']
         with TTFont(output) as font:
             names = font['name']
@@ -353,6 +555,59 @@ class SimpleVariableTests(unittest.TestCase):
             self.assertIn('STAT axis tags', joined)
             self.assertIn('STAT AxisValue count mismatch', joined)
 
+        with TTFont(output) as font:
+            errors = []
+            summary = simple._check_stat(font, errors)
+            self.assertEqual(errors, [])
+            self.assertEqual(summary['axis_values'], 9)
+            self.assertEqual(summary['values'][400], {'name': 'Regular', 'flags': 2})
+            self.assertEqual(summary['values'][100], {'name': 'Thin', 'flags': 0})
+
+        with TTFont(output) as font:
+            values = font['STAT'].table.AxisValueArray.AxisValue
+            next(record for record in values if record.Value == 400).Value = 123
+            errors = []
+            simple._check_stat(font, errors)
+            self.assertTrue(any('STAT AxisValue coordinates' in message for message in errors), errors)
+            self.assertTrue(any('123' in message for message in errors), errors)
+
+        with TTFont(output) as font:
+            values = font['STAT'].table.AxisValueArray.AxisValue
+            name_ids = {instance.coordinates['wght']: instance.subfamilyNameID for instance in font['fvar'].instances}
+            next(record for record in values if record.Value == 100).ValueNameID = name_ids[900]
+            errors = []
+            simple._check_stat(font, errors)
+            self.assertTrue(any('STAT AxisValue name mismatch at 100' in message for message in errors), errors)
+
+        with TTFont(output) as font:
+            values = font['STAT'].table.AxisValueArray.AxisValue
+            next(record for record in values if record.Value == 400).Flags = 0
+            next(record for record in values if record.Value == 100).Flags = 2
+            errors = []
+            simple._check_stat(font, errors)
+            joined = '; '.join(errors)
+            self.assertIn('STAT AxisValue flags mismatch at 400', joined)
+            self.assertIn('STAT AxisValue flags mismatch at 100', joined)
+
+        for coordinate, flags in ((400, 0x0003), (100, 0x0001)):
+            with self.subTest(coordinate=coordinate, flags=flags):
+                with TTFont(output) as font:
+                    values = font['STAT'].table.AxisValueArray.AxisValue
+                    next(record for record in values if record.Value == coordinate).Flags = flags
+                    errors = []
+                    simple._check_stat(font, errors)
+                    joined = '; '.join(errors)
+                    self.assertIn(f'STAT AxisValue flags mismatch at {coordinate}', joined)
+
+        with TTFont(output) as font:
+            values = font['STAT'].table.AxisValueArray.AxisValue
+            record = next(record for record in values if record.Value == 200)
+            record.Format = 2
+            del record.Value
+            errors = []
+            simple._check_stat(font, errors)
+            self.assertTrue(any('STAT AxisValue coordinates' in message for message in errors), errors)
+
         missing_table = self.root / 'missing-stat.ttf'
         with TTFont(output) as font:
             del font['STAT']
@@ -368,6 +623,8 @@ class SimpleVariableTests(unittest.TestCase):
         self.assertEqual(report['compiler'], 'fontmake')
         self.assertIn('fontmake', report['compile_command'])
         self.assertNotIn('fontc', report['compile_command'])
+        self.assertEqual(report['checks']['stat']['axis_values'], 9)
+        self.assertEqual(report['stat_postprocess']['axis_values'], 9)
 
     def test_clean_work_keeps_outputs_provenance_and_reports(self):
         self.assertTrue(simple.build_family(self.root, 'wenkai', clean_work=True, verbose=False))
@@ -473,7 +730,6 @@ class SimpleVariableTests(unittest.TestCase):
         self.assertLess(area(thin), 0)
         self.assertLess(area(base), 0)
         self.assertLess(area(black), 0)
-
 
 if __name__ == '__main__':
     unittest.main()

@@ -44,7 +44,9 @@ SIL Open Font License 1.1 授权。
 
 - 以 Regular 400 为唯一拓扑来源，不替换原字形、不引入外部字形来源；
 - Thin 100 与 Black 900 由同一基础轮廓通过带 miter
-  限幅的法线笔重变形确定性派生，逐字形施加薄细/字腔安全限幅；
+  限幅的法线笔重变形确定性派生，逐字形施加薄细/字腔安全限幅；Black
+  限幅为 `min(30, 8 + 108 / 轮廓数)` 并保证字腔 ≥ 基础面积 20%，字形与
+  v0.1.0 完全一致；
 - 由 `fontc`（默认）或 `fontmake`（可选回退）沿线性 `wght` 轴插值生成
   `glyf + gvar` TrueType 可变字体；
 - 同时提供 WenKai、WenKai Mono、WenKai GB、WenKai Mono GB 四个家族，均支持
@@ -85,7 +87,9 @@ SIL Open Font License 1.1 授权。
 ## 特性支持
 
 - **可变轴**：`wght` 100–900，默认 400；`fvar`、`gvar`、`HVAR`、`VVAR`、`STAT`
-  齐全。
+  齐全；`STAT` 含 9 条 weight `AxisValue`（Format 1，名称复用九个命名实例，
+  Regular 400 标记 elidable）；后处理在已有 `AxisValue` 记录时拒绝追加，并在报告
+  `stat_postprocess` 记录 `seconds` 耗时。
 - **OpenType 布局**：
   - GSUB：`afrc`、`calt`、`ccmp`、`cpct`、`dlig`、`frac`、`fwid`、`salt`、`subs`、`sups`、`vert`（Mono
     家族含 `hwid`，普通/GB 含 `dlig`）
@@ -94,11 +98,13 @@ SIL Open Font License 1.1 授权。
   - 脚本：`DFLT`、`bopo`、`grek`、`hani`、`kana`、`latn`
 - **横竖排度量**：`hmtx`、`vhea`、`vmtx`、`OS/2`、`hhea`、`gasp`；竖排 `vert` /
   `vhal` / `vchw` 特性保留。
-- **元数据与归属**：九个实例名称、轴名称、`STAT`、Mono
-  `meta`（`dlng`/`slng`）、版权/许可/设计者/制造商字段、OFL 保留名称安全。
+- **元数据与归属**：九个实例名称、轴名称、`STAT`（含 9 条 weight
+  `AxisValue`）、Mono `meta`（`dlng`/`slng`）、版权/许可/设计者/制造商字段、OFL
+  保留名称安全。
 - **发布前自动校验**：字形覆盖与结构、`cmap` format 4/12/14、UVS、GSUB/GPOS
-  脚本与特性结构（含拒绝意外特性/脚本）、横竖排度量、`STAT`、`meta`、九实例化与
-  100/400/900 全字形几何；全部通过后才原子替换输出。
+  脚本与特性结构（含拒绝意外特性/脚本）、横竖排度量、`STAT`（9 条 weight
+  `AxisValue` 坐标/名称/标志，仅 Regular 400 为 `0x0002`、其余必须为 0）、
+  `meta`、九实例化、100/400/900 全字形几何；全部通过后才原子替换输出。
 
 完整设计、校验范围与实测数据见
 [`documentation/variable-font-simple-rebuild.md`](documentation/variable-font-simple-rebuild.md)。
@@ -161,7 +167,16 @@ uv run python sources/build_simple_variable.py --compiler fontmake --clean-work
 - `--clean-work`：成功构建并写入报告/provenance 后，删除该家族 base/Thin/Black
   UFO 与 designspace，保留最终 TTF 与证据。
 - `--clean-only`：不重新构建，清理指定家族已有中间产物。
-- 全部中间产物约占用 6.5 GiB 磁盘，建议清理或使用 `--clean-work`。
+- `--jobs N`：设置并行 worker 上限（Thin/Black 母版生成并行时固定 2
+  进程，九字重校验 worker 不超过 `N`），`N` 必须为 `>= 1` 的正整数；默认自动
+  并行（仅多核且字形数达到阈值时启用，`--jobs 1` 强制串行，`N >= 2`
+  显式请求并行）。
+- 四家族全部中间产物早期 `du` 估算约占用 6.5 GiB 磁盘（2026-12-27
+  清理实测逻辑文件体积 5,496.8 MiB），建议清理或使用 `--clean-work`。
+
+构建分阶段耗时记录在机器报告 `timings` 中（`validate_parts`
+为校验各 worker 耗时累计，并行校验时可能大于 `validate` 墙钟耗时；校验失败时
+报告仍记录 `validate`/`validation_seconds` 与已累计的 `validate_parts`）。
 
 回归测试：
 
@@ -203,9 +218,9 @@ uv run python sources/check_upstream_updates.py --dry-run
 ## 注意事项
 
 1. 本字体通过单一 Regular 400 基础派生全部字重，Thin/Black
-   是算法变形结果，不追求与上游静态 Light/Medium 逐点一致；900
-   字重对密集字形施加了字腔/稀疏度限幅，实际逐字偏移记录在机器报告与 provenance
-   中。
+   是算法变形结果，不追求与上游静态 Light/Medium 逐点一致；Black 限幅为
+   `min(30, 8 + 108 / 轮廓数)` 并二分保证字腔 ≥ 基础面积 20%，与 v0.1.0 字形
+   完全一致，实际逐字偏移记录在机器报告与 provenance 中。
 2. 输出为 TrueType 可变 TTF（`glyf + gvar`），不是 CFF2/OTF；不含 TrueType
    hinting，不包含上游未提供的 `mark`/`mkmk`、Nerd 图标或编程连字特性。
 3. 字集完整覆盖 CJK 基本区与扩展 A 区，但扩展 B–G
@@ -292,6 +307,9 @@ uv run python sources/check_upstream_updates.py --dry-run
 
 ## 文档与仓库结构
 
+- [`documentation/WenKaiVF-v0.1.0-vs-v0.2.0-glyph-diff.pdf`](documentation/WenKaiVF-v0.1.0-vs-v0.2.0-glyph-diff.pdf)：
+  四家族 v0.1.0→v0.2.0 字形轮廓对照（wght 400/500/700/900；
+  确认字形与 v0.1.0 一致）
 - [`documentation/variable-font-simple-rebuild.md`](documentation/variable-font-simple-rebuild.md)：方案、算法、校验范围、特性支持清单、实测结果与
   fontc A/B 记录
 - [`documentation/variable-font-demo.html`](documentation/variable-font-demo.html)：四家族交互展示与页面自测
@@ -300,8 +318,8 @@ uv run python sources/check_upstream_updates.py --dry-run
 - [`sources/check_upstream_updates.py`](sources/check_upstream_updates.py)：上游输入更新监控与
   Issue 追踪
 - [`.github/workflows/upstream-watch.yml`](.github/workflows/upstream-watch.yml)：上游监控定时与手动触发
-- [`tests/test_simple_variable.py`](tests/test_simple_variable.py)：构建、失败保留、UVS/布局/度量/metadata
-  校验回归测试
+- [`tests/test_simple_variable.py`](tests/test_simple_variable.py)：构建、失败保留、UVS/布局/度量/metadata、
+  STAT/阶段计时与并行一致性校验回归测试
 - [`tests/test_upstream_watch.py`](tests/test_upstream_watch.py)：上游监控路径过滤与
   Issue 状态回归测试
 - [`sources/fontinfo/`](sources/fontinfo/) · [`licenses/`](licenses/) ·
