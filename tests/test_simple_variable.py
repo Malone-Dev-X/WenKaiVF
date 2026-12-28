@@ -191,7 +191,7 @@ class SimpleVariableTests(unittest.TestCase):
         self.assertEqual(len(expected_instances), 9)
         for family_key, config in simple.FAMILIES.items():
             with self.subTest(family=family_key):
-                self.assertTrue(simple.build_family(self.root, family_key, verbose=False))
+                self.assertTrue(simple.build_family(self.root, family_key, curve_build=False, verbose=False))
                 report_path = self.root / 'sources/build-vf/reports' / f'simple-{config["stem"]}.json'
                 report = json.loads(report_path.read_text(encoding='utf-8'))
                 self.assertTrue(report['passed'], report)
@@ -282,7 +282,7 @@ class SimpleVariableTests(unittest.TestCase):
                             self.assertEqual(set(instance.getGlyphSet().keys()), expected_glyphs[family_key])
 
     def test_build_reports_stage_timings(self):
-        self.assertTrue(simple.build_family(self.root, 'wenkai', verbose=False))
+        self.assertTrue(simple.build_family(self.root, 'wenkai', curve_build=False, verbose=False))
         report = json.loads((self.root / 'sources/build-vf/reports/simple-wenkai.json').read_text(encoding='utf-8'))
         timings = report['timings']
         required = {
@@ -314,7 +314,7 @@ class SimpleVariableTests(unittest.TestCase):
             return summary
 
         with patch.object(simple, '_check_stat', side_effect=failing_check_stat):
-            self.assertFalse(simple.build_family(self.root, 'wenkai', verbose=False))
+            self.assertFalse(simple.build_family(self.root, 'wenkai', curve_build=False, verbose=False))
         report = json.loads((self.root / 'sources/build-vf/reports/simple-wenkai.json').read_text(encoding='utf-8'))
         self.assertFalse(report['passed'])
         self.assertIn('synthetic validation failure', report['error']['message'])
@@ -346,7 +346,7 @@ class SimpleVariableTests(unittest.TestCase):
         for jobs in (0, -2):
             with self.subTest(jobs=jobs):
                 with patch.object(simple, '_compile_variable') as compile_mock:
-                    self.assertFalse(simple.build_family(self.root, 'wenkai', verbose=False, jobs=jobs))
+                    self.assertFalse(simple.build_family(self.root, 'wenkai', curve_build=False, verbose=False, jobs=jobs))
                 compile_mock.assert_not_called()
                 report = json.loads(
                     (self.root / 'sources/build-vf/reports/simple-wenkai.json').read_text(encoding='utf-8')
@@ -362,7 +362,7 @@ class SimpleVariableTests(unittest.TestCase):
         self.assertIn('jobs must be >= 1', stderr.getvalue())
 
     def test_stat_postprocess_fails_closed_on_existing_axis_values(self):
-        self.assertTrue(simple.build_family(self.root, 'wenkai', verbose=False))
+        self.assertTrue(simple.build_family(self.root, 'wenkai', curve_build=False, verbose=False))
         report = json.loads((self.root / 'sources/build-vf/reports/simple-wenkai.json').read_text(encoding='utf-8'))
         self.assertEqual(report['stat_postprocess']['axis_values'], 9)
         self.assertIsInstance(report['stat_postprocess']['seconds'], (int, float))
@@ -380,7 +380,7 @@ class SimpleVariableTests(unittest.TestCase):
 
     def test_parallel_build_matches_sequential_fixture(self):
         report_path = self.root / 'sources/build-vf/reports/simple-wenkai.json'
-        self.assertTrue(simple.build_family(self.root, 'wenkai', verbose=False, jobs=1))
+        self.assertTrue(simple.build_family(self.root, 'wenkai', curve_build=False, verbose=False, jobs=1))
         sequential = json.loads(report_path.read_text(encoding='utf-8'))
         self.assertTrue(sequential['passed'], sequential)
         self.assertEqual(sequential['errors'], [])
@@ -394,7 +394,7 @@ class SimpleVariableTests(unittest.TestCase):
             return real_pool(*args, **kwargs)
 
         with patch.object(simple, 'ProcessPoolExecutor', side_effect=recording_pool):
-            self.assertTrue(simple.build_family(self.root, 'wenkai', verbose=False, jobs=2))
+            self.assertTrue(simple.build_family(self.root, 'wenkai', curve_build=False, verbose=False, jobs=2))
         self.assertEqual(calls, [2, min(2, os.cpu_count() or 1)])
         parallel = json.loads(report_path.read_text(encoding='utf-8'))
         self.assertTrue(parallel['passed'], parallel)
@@ -434,7 +434,7 @@ class SimpleVariableTests(unittest.TestCase):
             self.assertEqual(report['timings']['validate'], report['validation_seconds'])
 
         with patch.object(simple, 'ProcessPoolExecutor') as pool_mock:
-            self.assertTrue(simple.build_family(self.root, 'wenkai', verbose=False))
+            self.assertTrue(simple.build_family(self.root, 'wenkai', curve_build=False, verbose=False))
             pool_mock.assert_not_called()
         automatic = json.loads(report_path.read_text(encoding='utf-8'))
         self.assertTrue(automatic['passed'], automatic)
@@ -447,7 +447,7 @@ class SimpleVariableTests(unittest.TestCase):
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_bytes(b'previous font')
         with patch.object(simple, '_compile_variable', side_effect=RuntimeError('synthetic compile failure')):
-            self.assertFalse(simple.build_family(self.root, 'wenkai', clean_work=True, verbose=False))
+            self.assertFalse(simple.build_family(self.root, 'wenkai', curve_build=False, clean_work=True, verbose=False))
         self.assertEqual(output.read_bytes(), b'previous font')
         self.assertTrue((self.root / 'sources/build-vf/simple/wenkai/LXGWWenKai-base-Regular.ufo').is_dir())
         report = json.loads((self.root / 'sources/build-vf/reports/simple-wenkai.json').read_text(encoding='utf-8'))
@@ -457,7 +457,7 @@ class SimpleVariableTests(unittest.TestCase):
         self.assertNotIn('cleanup', report)
 
     def test_fontc_backend_builds_fixture_with_nine_named_instances(self):
-        self.assertTrue(simple.build_family(self.root, 'wenkai', compiler='fontc', verbose=False))
+        self.assertTrue(simple.build_family(self.root, 'wenkai', curve_build=False, compiler='fontc', verbose=False))
         report = json.loads((self.root / 'sources/build-vf/reports/simple-wenkai.json').read_text(encoding='utf-8'))
         provenance = json.loads(
             (self.root / 'sources/build-vf/simple/wenkai/provenance.json').read_text(encoding='utf-8')
@@ -500,7 +500,7 @@ class SimpleVariableTests(unittest.TestCase):
                 self.assertEqual(set(instance.getGlyphSet().keys()), {'.notdef', 'A', 'B', 'extra'})
 
     def test_validation_rejects_feature_cmap_meta_metric_and_stat_drift(self):
-        self.assertTrue(simple.build_family(self.root, 'wenkai', verbose=False))
+        self.assertTrue(simple.build_family(self.root, 'wenkai', curve_build=False, verbose=False))
         output = self.root / 'fonts/VF/WenKaiVF[wght].ttf'
         base_path = self.root / 'sources/build-vf/simple/wenkai/LXGWWenKai-base-Regular.ufo'
         base_metrics = simple._collect_base_metrics(base_path)
@@ -617,7 +617,7 @@ class SimpleVariableTests(unittest.TestCase):
 
     @unittest.skipUnless(importlib.util.find_spec('fontmake'), 'fontmake optional extra not installed')
     def test_fontmake_fallback_when_optional_extra_installed(self):
-        self.assertTrue(simple.build_family(self.root, 'wenkai', compiler='fontmake', verbose=False))
+        self.assertTrue(simple.build_family(self.root, 'wenkai', curve_build=False, compiler='fontmake', verbose=False))
         report = json.loads((self.root / 'sources/build-vf/reports/simple-wenkai.json').read_text(encoding='utf-8'))
         self.assertTrue(report['passed'], report)
         self.assertEqual(report['compiler'], 'fontmake')
@@ -627,7 +627,7 @@ class SimpleVariableTests(unittest.TestCase):
         self.assertEqual(report['stat_postprocess']['axis_values'], 9)
 
     def test_clean_work_keeps_outputs_provenance_and_reports(self):
-        self.assertTrue(simple.build_family(self.root, 'wenkai', clean_work=True, verbose=False))
+        self.assertTrue(simple.build_family(self.root, 'wenkai', curve_build=False, clean_work=True, verbose=False))
         work = self.root / 'sources/build-vf/simple/wenkai'
         for name in (
             'LXGWWenKai-base-Regular.ufo',
@@ -648,7 +648,7 @@ class SimpleVariableTests(unittest.TestCase):
         self.assertEqual(report['cleanup'], provenance['cleanup'])
         self.assertEqual(report['output']['sha256'], simple.fingerprint(output))
 
-        self.assertTrue(simple.build_family(self.root, 'wenkai-mono', verbose=False))
+        self.assertTrue(simple.build_family(self.root, 'wenkai-mono', curve_build=False, verbose=False))
         mono_work = self.root / 'sources/build-vf/simple/wenkai-mono'
         self.assertTrue((mono_work / 'LXGWWenKaiMono-Thin.ufo').is_dir())
         cleanup = simple.clean_family_intermediates(self.root, 'wenkai-mono', verbose=False)
@@ -670,7 +670,7 @@ class SimpleVariableTests(unittest.TestCase):
         info_path = self.root / 'sources/fontinfo/LXGWWenKai-Regular.plist'
         info_path.write_bytes(info_path.read_bytes() + b'\n')
         with patch.object(simple, '_compile_variable') as compile_mock:
-            self.assertFalse(simple.build_family(self.root, 'wenkai', verbose=False))
+            self.assertFalse(simple.build_family(self.root, 'wenkai', curve_build=False, verbose=False))
         compile_mock.assert_not_called()
         self.assertEqual(output.read_bytes(), b'previous font')
         report = json.loads((self.root / 'sources/build-vf/reports/simple-wenkai.json').read_text(encoding='utf-8'))
@@ -730,6 +730,51 @@ class SimpleVariableTests(unittest.TestCase):
         self.assertLess(area(thin), 0)
         self.assertLess(area(base), 0)
         self.assertLess(area(black), 0)
+
+    def test_curve_build_branch_delegates_atomically_and_records_provenance(self):
+        calls = {}
+
+        def fake_curve_build(root, family_key, *, work, output, base_path, base_metrics, **kwargs):
+            calls['family'] = family_key
+            calls['work'] = work
+            calls['base_metrics'] = base_metrics
+            output.write_bytes(b'curve-font')
+            designspace = work / 'wenkai-curves.designspace'
+            designspace.write_text('<designspace/>', encoding='utf-8')
+            return {
+                'masters': [
+                    (100, 'Thin', base_path),
+                    (400, 'Regular', base_path),
+                    (500, 'Medium', base_path),
+                    (900, 'Black', base_path),
+                ],
+                'generated': {},
+                'designspace': designspace,
+                'transform': {'method': 'curve-test'},
+                'compile_seconds': 1.5,
+                'validation_seconds': 0.5,
+            }
+
+        baseline = self.root / 'sources/build-vf/curves/wenkai-v0.1.0.ttf'
+        baseline.parent.mkdir(parents=True, exist_ok=True)
+        baseline.write_bytes(b'baseline-font')
+        with patch.object(simple.curves, 'build_family_curves', side_effect=fake_curve_build):
+            self.assertTrue(simple.build_family(self.root, 'wenkai', curve_build=True, verbose=False))
+        report = json.loads(
+            (self.root / 'sources/build-vf/reports/simple-wenkai.json').read_text(encoding='utf-8')
+        )
+        self.assertTrue(report['passed'], report)
+        self.assertEqual(report['transform']['method'], 'curve-test')
+        self.assertEqual(report['compile_seconds'], 1.5)
+        self.assertEqual(report['validation_seconds'], 0.5)
+        output = self.root / 'fonts/VF/WenKaiVF[wght].ttf'
+        self.assertEqual(output.read_bytes(), b'curve-font')
+        provenance = json.loads(
+            (self.root / 'sources/build-vf/simple/wenkai/provenance.json').read_text(encoding='utf-8')
+        )
+        self.assertEqual(provenance['transform']['method'], 'curve-test')
+        self.assertIn('skia-pathops', provenance['tool_versions'])
+        self.assertEqual(calls['family'], 'wenkai')
 
 if __name__ == '__main__':
     unittest.main()

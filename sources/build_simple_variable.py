@@ -1,9 +1,11 @@
 """Build simplified single-base variable WenKai fonts.
 
 Builds WenKai, WenKai Mono, WenKai GB, and WenKai Mono GB from their fixed
-Regular 400 source snapshots. Thin 100 and Black 900 are deterministic outline
-offsets from that single base; the selected compiler interpolates the wght axis
-100-900 with nine named instances per family.
+Regular 400 source snapshots. Thin 100 / Regular 400 / Medium 500 / Black 900
+masters are derived with per-glyph Medium offsets, bounded collision guards and
+sparse gvar re-encoding; the selected compiler interpolates the wght axis
+100-900 with nine named instances per family. --legacy-glyphs keeps the old
+3-master Thin/Regular/Black path for comparison.
 """
 
 from __future__ import annotations
@@ -25,6 +27,8 @@ import time
 from importlib.metadata import version
 from typing import Any
 import zipfile
+
+import glyph_curves as curves
 
 from fontTools.designspaceLib import AxisDescriptor, DesignSpaceDocument, InstanceDescriptor, SourceDescriptor
 from fontTools.pens.areaPen import AreaPen
@@ -190,7 +194,7 @@ def _family(root: Path, family_key: str) -> dict[str, Any]:
     )
 
 
-def _input_paths(root: Path, family_key: str) -> list[Path]:
+def _input_paths(root: Path, family_key: str, include_medium: bool = False) -> list[Path]:
     spec = FAMILIES[family_key]
     shared = root / 'sources/shared'
     collection = spec['collection']
@@ -203,6 +207,11 @@ def _input_paths(root: Path, family_key: str) -> list[Path]:
     ]
     if spec['mono']:
         paths.append(shared / 'monolgc' / 'Regular.ufo')
+    if include_medium:
+        medium_paths = [shared / collection / 'Medium.ufoz', shared / 'fulldiff' / 'Medium.ufoz']
+        if spec['mono']:
+            medium_paths.append(shared / 'monolgc' / 'Medium.ufo')
+        paths.extend(path for path in medium_paths if path.exists())
     return paths
 
 
@@ -1277,12 +1286,21 @@ def _copy_licenses(root: Path, output_dir: Path) -> dict[str, str]:
 def _intermediate_paths(root: Path, family_key: str) -> list[Path]:
     spec = FAMILIES[family_key]
     work = root / 'sources/build-vf/simple' / spec['stem']
-    return [
+    paths = [
         work / f'{spec["family"]}-base-Regular.ufo',
         work / f'{spec["family"]}-Thin.ufo',
         work / f'{spec["family"]}-Black.ufo',
+        work / f'{spec["family"]}-Medium.ufo',
         work / f'{spec["stem"]}.designspace',
+        work / f'{spec["stem"]}-curves.designspace',
     ]
+    if work.is_dir():
+        paths.extend(
+            item
+            for item in work.glob('curve-*')
+            if item.name not in {f'curve-{family_key}-report.json', f'curve-{family_key}-glyph-curves.png'}
+        )
+    return paths
 
 
 def _clean_intermediates(root: Path, family_key: str) -> dict[str, Any]:
@@ -1371,6 +1389,7 @@ def build_family(
     clean_work: bool = False,
     verbose: bool = True,
     jobs: int | None = None,
+    curve_build: bool = True,
 ) -> bool:
     """Build and validate one family atomically; preserve failure reports."""
     config = _family(root, family_key)
@@ -1426,7 +1445,7 @@ def build_family(
             source_url=pin.get('url'),
             source_commit=pin['commit'],
         )
-        inputs = _input_paths(root, family_key)
+        inputs = _input_paths(root, family_key, include_medium=curve_build)
         hashes_before = _input_hashes(root, inputs)
         report['base_inputs'] = hashes_before
         upstream_inputs = root / 'sources/upstream-inputs.json'
@@ -1452,50 +1471,92 @@ def build_family(
             sample_glyphs={str(code): name for code, name in base_metrics['samples'].items()},
             sha256=fingerprint(base_path),
         )
-        if verbose:
-            print(f'Generating {config["family"]} masters', flush=True)
-        stage_started = time.monotonic()
-        masters, generated = _generate_masters(root, family_key, work, base_path, base_metrics, jobs=jobs)
-        report['timings']['generate_masters'] = round(time.monotonic() - stage_started, 3)
-        report['masters'] = generated
-        designspace = work / f'{config["stem"]}.designspace'
-        stage_started = time.monotonic()
-        _write_designspace(designspace, config['family_name'], masters)
-        report['timings']['designspace'] = round(time.monotonic() - stage_started, 3)
-        if _input_hashes(root, inputs) != hashes_before:
-            raise ValueError('Source inputs changed during master generation.')
-        output = config['output']
-        output.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=output.parent) as temporary:
-            compiled = Path(temporary) / output.name
+        if curve_build:
+            baseline = root / 'sources/build-vf/curves' / f'{family_key}-v0.1.0.ttf'
+            baseline.parent.mkdir(parents=True, exist_ok=True)
+            if not baseline.is_file() and config['output'].is_file():
+                shutil.copy2(config['output'], baseline)
+            if not baseline.is_file():
+                raise FileNotFoundError(f'Missing v0.1.0 baseline font for calibration: {baseline}')
+            output = config['output']
+            output.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=output.parent) as temporary:
+                compiled = Path(temporary) / output.name
+                if verbose:
+                    print(f'Compiling {config["family"]} glyph-curve variable font', flush=True)
+                metadata = curves.build_family_curves(
+                    root,
+                    family_key,
+                    work=work,
+                    output=compiled,
+                    verbose=verbose,
+                    report=report,
+                    jobs=jobs,
+                    compiler=compiler,
+                    base_path=base_path,
+                    base_metrics=base_metrics,
+                )
+                if _input_hashes(root, inputs) != hashes_before:
+                    raise ValueError('Source inputs changed during compilation.')
+                masters = metadata['masters']
+                generated = metadata['generated']
+                designspace = metadata['designspace']
+                report['masters'] = generated
+                report['transform'] = metadata['transform']
+                report['compile_seconds'] = metadata['compile_seconds']
+                report['timings']['compile'] = metadata['compile_seconds']
+                report['validation_seconds'] = metadata['validation_seconds']
+                report['timings']['validate'] = metadata['validation_seconds']
+                report['stat_postprocess'] = metadata.get('stat_postprocess', {'skipped': 'handled by glyph curves'})
+                output_hash = fingerprint(compiled)
+                output_size = compiled.stat().st_size
+                licenses = _copy_licenses(root, output.parent)
+                compiled.replace(output)
+        else:
             if verbose:
-                print(f'Compiling {config["family"]} variable font', flush=True)
-            compile_started = time.monotonic()
-            command = _compile_variable(designspace, compiled, compiler=compiler)
-            compile_seconds = round(time.monotonic() - compile_started, 1)
-            report['compile_seconds'] = compile_seconds
-            report['timings']['compile'] = compile_seconds
-            report['compile_command'] = command
+                print(f'Generating {config["family"]} masters', flush=True)
+            stage_started = time.monotonic()
+            masters, generated = _generate_masters(root, family_key, work, base_path, base_metrics, jobs=jobs)
+            report['timings']['generate_masters'] = round(time.monotonic() - stage_started, 3)
+            report['masters'] = generated
+            designspace = work / f'{config["stem"]}.designspace'
+            stage_started = time.monotonic()
+            _write_designspace(designspace, config['family_name'], masters)
+            report['timings']['designspace'] = round(time.monotonic() - stage_started, 3)
             if _input_hashes(root, inputs) != hashes_before:
-                raise ValueError('Source inputs changed during compilation.')
-            stat_started = time.monotonic()
-            report['stat_postprocess'] = _add_stat_axis_values(compiled)
-            report['stat_postprocess']['seconds'] = round(time.monotonic() - stat_started, 3)
-            if verbose:
-                print(f'Validating {config["family"]} variable font', flush=True)
-            validation_started = time.monotonic()
-            try:
-                _validate_compiled(compiled, base_metrics, report, jobs=jobs)
-            finally:
-                validation_seconds = round(time.monotonic() - validation_started, 1)
-                report['validation_seconds'] = validation_seconds
-                report['timings']['validate'] = validation_seconds
-            if _input_hashes(root, inputs) != hashes_before:
-                raise ValueError('Source inputs changed during validation.')
-            output_hash = fingerprint(compiled)
-            output_size = compiled.stat().st_size
-            licenses = _copy_licenses(root, output.parent)
-            compiled.replace(output)
+                raise ValueError('Source inputs changed during master generation.')
+            output = config['output']
+            output.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=output.parent) as temporary:
+                compiled = Path(temporary) / output.name
+                if verbose:
+                    print(f'Compiling {config["family"]} variable font', flush=True)
+                compile_started = time.monotonic()
+                command = _compile_variable(designspace, compiled, compiler=compiler)
+                compile_seconds = round(time.monotonic() - compile_started, 1)
+                report['compile_seconds'] = compile_seconds
+                report['timings']['compile'] = compile_seconds
+                report['compile_command'] = command
+                if _input_hashes(root, inputs) != hashes_before:
+                    raise ValueError('Source inputs changed during compilation.')
+                stat_started = time.monotonic()
+                report['stat_postprocess'] = _add_stat_axis_values(compiled)
+                report['stat_postprocess']['seconds'] = round(time.monotonic() - stat_started, 3)
+                if verbose:
+                    print(f'Validating {config["family"]} variable font', flush=True)
+                validation_started = time.monotonic()
+                try:
+                    _validate_compiled(compiled, base_metrics, report, jobs=jobs)
+                finally:
+                    validation_seconds = round(time.monotonic() - validation_started, 1)
+                    report['validation_seconds'] = validation_seconds
+                    report['timings']['validate'] = validation_seconds
+                if _input_hashes(root, inputs) != hashes_before:
+                    raise ValueError('Source inputs changed during validation.')
+                output_hash = fingerprint(compiled)
+                output_size = compiled.stat().st_size
+                licenses = _copy_licenses(root, output.parent)
+                compiled.replace(output)
         provenance = dict(
             schema=1,
             family=config['family'],
@@ -1523,9 +1584,17 @@ def build_family(
             tool_versions={
                 tool: version(tool)
                 for tool in (
-                    ('fonttools', 'fontc', 'ufoLib2', 'ufomerge')
+                    (
+                        ('fonttools', 'fontc', 'ufoLib2', 'ufomerge', 'skia-pathops')
+                        if curve_build
+                        else ('fonttools', 'fontc', 'ufoLib2', 'ufomerge')
+                    )
                     if compiler == 'fontc'
-                    else ('fonttools', 'fontmake', 'ufoLib2', 'ufomerge')
+                    else (
+                        ('fonttools', 'fontmake', 'ufoLib2', 'ufomerge', 'skia-pathops')
+                        if curve_build
+                        else ('fonttools', 'fontmake', 'ufoLib2', 'ufomerge')
+                    )
                 )
             },
             output=dict(path=output.relative_to(root).as_posix(), sha256=output_hash, bytes=output_size),
@@ -1585,6 +1654,11 @@ def main() -> int:
         help='Build only the selected family (repeatable; default builds all four)',
     )
     parser.add_argument(
+        '--legacy-glyphs',
+        action='store_true',
+        help='Use legacy 3-master Thin/Regular/Black glyph construction (v0.1.0 outlines)',
+    )
+    parser.add_argument(
         '--compiler',
         choices=list(COMPILERS),
         default='fontc',
@@ -1613,7 +1687,14 @@ def main() -> int:
         results = [clean_family_intermediates(ROOT, family_key) for family_key in families]
         return 0 if all(item['complete'] for item in results) else 1
     results = [
-        build_family(ROOT, family_key, compiler=args.compiler, clean_work=args.clean_work, jobs=args.jobs)
+        build_family(
+            ROOT,
+            family_key,
+            compiler=args.compiler,
+            clean_work=args.clean_work,
+            jobs=args.jobs,
+            curve_build=not args.legacy_glyphs,
+        )
         for family_key in families
     ]
     return 0 if all(results) else 1

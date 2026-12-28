@@ -6,6 +6,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "fontc==2.0.1",
     "fonttools==4.69.1",
+    "skia-pathops==0.9.2",
     "ufoLib2==0.19.1",
     "ufomerge==1.9.8",
 ]
