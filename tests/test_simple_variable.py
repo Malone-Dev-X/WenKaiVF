@@ -776,5 +776,39 @@ class SimpleVariableTests(unittest.TestCase):
         self.assertIn('skia-pathops', provenance['tool_versions'])
         self.assertEqual(calls['family'], 'wenkai')
 
+    def test_curve_cache_invalidated_when_upstream_inputs_change(self):
+        def fake_curve_build(root, family_key, *, work, output, base_path, base_metrics, **kwargs):
+            output.write_bytes(b'curve-font')
+            designspace = work / 'wenkai-curves.designspace'
+            designspace.write_text('<designspace/>', encoding='utf-8')
+            return {
+                'masters': [(400, 'Regular', base_path)],
+                'generated': {},
+                'designspace': designspace,
+                'transform': {'method': 'curve-test'},
+                'compile_seconds': 0.1,
+                'validation_seconds': 0.1,
+            }
+
+        baseline = self.root / 'sources/build-vf/curves/wenkai-v0.1.0.ttf'
+        baseline.parent.mkdir(parents=True, exist_ok=True)
+        baseline.write_bytes(b'baseline-font')
+        work = self.root / 'sources/build-vf/simple/wenkai'
+        with patch.object(simple.curves, 'build_family_curves', side_effect=fake_curve_build):
+            self.assertTrue(simple.build_family(self.root, 'wenkai', curve_build=True, verbose=False))
+        marker_path = work / 'curve-inputs.json'
+        self.assertTrue(marker_path.is_file())
+        sentinel = work / 'curve-sentinel.cache'
+        sentinel.write_text('cached', encoding='utf-8')
+        with patch.object(simple.curves, 'build_family_curves', side_effect=fake_curve_build):
+            self.assertTrue(simple.build_family(self.root, 'wenkai', curve_build=True, verbose=False))
+        self.assertTrue(sentinel.is_file())
+        upstream = self.root / 'sources/upstream-inputs.json'
+        upstream.write_text(upstream.read_text(encoding='utf-8') + '\n', encoding='utf-8')
+        with patch.object(simple.curves, 'build_family_curves', side_effect=fake_curve_build):
+            self.assertTrue(simple.build_family(self.root, 'wenkai', curve_build=True, verbose=False))
+        self.assertFalse(sentinel.exists())
+        self.assertTrue(marker_path.is_file())
+
 if __name__ == '__main__':
     unittest.main()

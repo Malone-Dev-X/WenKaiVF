@@ -111,7 +111,9 @@ Medium 500 与 Black 900 母版（4 母版含 Regular 400），经稀疏 `gvar` 
   当前提交与固定提交一致；曲线路径同时将 Medium 上游来源
   （`collection/Medium.ufoz`、`fulldiff/Medium.ufoz`，Mono 另加
   `monolgc/Medium.ufo`）纳入 `base_inputs` 哈希，准备、生成、编译、验证各阶段
-  前后重新核对基础输入哈希，防止输入变化。
+  前后重新核对基础输入哈希，防止输入变化。曲线构建把输入文件哈希与
+  `upstream-inputs.json` 哈希写入 `curve-inputs.json`，下次构建若检测到固定输入
+  变化会自动清理旧的曲线中间产物并重建母版与缓存。
 
 ## 校验范围
 

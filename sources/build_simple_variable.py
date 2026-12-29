@@ -1303,6 +1303,20 @@ def _intermediate_paths(root: Path, family_key: str) -> list[Path]:
     return paths
 
 
+def _curve_input_marker_payload(hashes: dict[str, str], upstream_inputs_sha256: str) -> dict[str, Any]:
+    return {'schema': 1, 'base_inputs': hashes, 'upstream_inputs_sha256': upstream_inputs_sha256}
+
+
+def _curve_input_marker_matches(work: Path, payload: dict[str, Any]) -> bool:
+    marker = work / 'curve-inputs.json'
+    if not marker.is_file():
+        return False
+    try:
+        return json.loads(marker.read_text(encoding='utf-8')) == payload
+    except (OSError, json.JSONDecodeError):
+        return False
+
+
 def _clean_intermediates(root: Path, family_key: str) -> dict[str, Any]:
     removed: list[str] = []
     errors: list[dict[str, str]] = []
@@ -1450,6 +1464,11 @@ def build_family(
         report['base_inputs'] = hashes_before
         upstream_inputs = root / 'sources/upstream-inputs.json'
         report['upstream_inputs_sha256'] = fingerprint(upstream_inputs)
+        curve_marker = _curve_input_marker_payload(hashes_before, report['upstream_inputs_sha256'])
+        if curve_build and not _curve_input_marker_matches(work, curve_marker):
+            if verbose:
+                print(f'Upstream inputs changed; clearing cached {config["family"]} intermediates', flush=True)
+            _clean_intermediates(root, family_key)
         if verbose:
             print(f'Preparing {config["family"]} base Regular 400', flush=True)
         stage_started = time.monotonic()
@@ -1512,6 +1531,7 @@ def build_family(
                 output_size = compiled.stat().st_size
                 licenses = _copy_licenses(root, output.parent)
                 compiled.replace(output)
+                _write_json(work / 'curve-inputs.json', curve_marker)
         else:
             if verbose:
                 print(f'Generating {config["family"]} masters', flush=True)
