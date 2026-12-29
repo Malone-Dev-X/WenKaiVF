@@ -10,27 +10,27 @@
   "sources": {
     "wenkai": {
       "url": "https://github.com/lxgw/LxgwWenKai",
-      "commit": "f7d619550cd46ba4bc4c8bdd69bd417cf740bd72",
+      "commit": "b3c80faad2a95745a1733ca96efabf3c169b3746",
       "files": {
-        "sources/fontinfo/LXGWWenKai-Light.plist": "feaf3db341e62487a82e75ca770b22a85947a708682c8af254f452e10c3e39d3",
-        "sources/fontinfo/LXGWWenKai-Regular.plist": "45af3945d17035e80f2a6104e2f58a520d346a2638ea3f81fb4b94acb5119b6d",
-        "sources/fontinfo/LXGWWenKai-Medium.plist": "85bd9df43b0e9ae857816babc8e7b52a4382d429932d1dde41e6992087da052e",
-        "sources/fontinfo/LXGWWenKaiMono-Light.plist": "bc3a2fd6d5264a57265b870b64a9c6ff18d9298c5e062a479d9948c56679347e",
-        "sources/fontinfo/LXGWWenKaiMono-Regular.plist": "eac854df7d6ce5ff892f87c4454d0027464226c539661071d2aa2ac305c63e36",
-        "sources/fontinfo/LXGWWenKaiMono-Medium.plist": "b27be61712f6191a474288dbf1936cdf63698ac524188e5f7c19d368b40cc960",
+        "sources/fontinfo/LXGWWenKai-Light.plist": "aa969dc6329818929efc3dac997b484a1d306781e931b25631201d07d0bdc392",
+        "sources/fontinfo/LXGWWenKai-Regular.plist": "bca99b729d7e683e4709571fff4239522d83619549c4a40cb0e1d03068f3bf83",
+        "sources/fontinfo/LXGWWenKai-Medium.plist": "d8bdb3f882c3e79c2769fab5322e7ffd32188f83f57373e8c05d8a9dabff9db8",
+        "sources/fontinfo/LXGWWenKaiMono-Light.plist": "96da21e39546f423ca565358de76f356636d1deccea2ab53a2f8acd0976896e9",
+        "sources/fontinfo/LXGWWenKaiMono-Regular.plist": "88f823e092d5bfd38a1caa7ba338178e765e8489c9ed92780f171601f16c7244",
+        "sources/fontinfo/LXGWWenKaiMono-Medium.plist": "6b7e11888b0be200fa81f8b3c3f5bf6faaecaf4f9fb344fb737200b67c64407b",
         "licenses/OFL-WenKai.txt": "1a25e35da1031c6c3436fde545bb9cb5aca954e9873afe510c834b8b79bd21a0"
       }
     },
     "wenkai-gb": {
       "url": "https://github.com/lxgw/LxgwWenkaiGB",
-      "commit": "cdc2da2587f4ae2a82dd321f4cb9072574021b32",
+      "commit": "8b36fb73ccc1df2a7c21329bf62ca21cbe54e97a",
       "files": {
-        "sources/fontinfo/LXGWWenKaiGB-Light.plist": "0d63393eec8f072398092e1a4c05c5043343007c94194f6006b97f2ec0a5e1f7",
-        "sources/fontinfo/LXGWWenKaiGB-Regular.plist": "55ac6fbae8f81d0d509b46e86b8ffbbaddff68e6e8f775fc3ed3a1abf0f18ef0",
-        "sources/fontinfo/LXGWWenKaiGB-Medium.plist": "e5ccbdfed38b70d708740ea8da70fe14af891fc8167665dd5110bf0f5f1659c8",
-        "sources/fontinfo/LXGWWenKaiMonoGB-Light.plist": "ad7ca706cd16dee000537cf63ef9a01d628796ea7c14b7830f5515fe41a4dee0",
-        "sources/fontinfo/LXGWWenKaiMonoGB-Regular.plist": "9b5defd2bc3309ad8c97033e293d1786211fb555ace3bcd5a24b323f0a6a15c2",
-        "sources/fontinfo/LXGWWenKaiMonoGB-Medium.plist": "b1ecb0cd566b389359113c95529e94383271878bbd6fdfc43ea363afa062f9cd",
+        "sources/fontinfo/LXGWWenKaiGB-Light.plist": "7b28c2f4a5981d51a28c88e7dff333f338fa7ffa22061b07b840ffee6a0ba216",
+        "sources/fontinfo/LXGWWenKaiGB-Regular.plist": "9dec74caf7342ef1473798513baa748e22c3b0cc0c9d7820da259aea48b50c82",
+        "sources/fontinfo/LXGWWenKaiGB-Medium.plist": "dc8011d25776a12d4854067d526e2ad8a2ae5bced114ece9ba64002f4103ecd4",
+        "sources/fontinfo/LXGWWenKaiMonoGB-Light.plist": "828231a9743c2a30bdd47d53715d792d73bd57808d95bc8da493d42a78f0a5d2",
+        "sources/fontinfo/LXGWWenKaiMonoGB-Regular.plist": "e76a43be92116989d0b860a883b548427c57465b242ee5ed68a1d5774e745e43",
+        "sources/fontinfo/LXGWWenKaiMonoGB-Medium.plist": "57fb3bc0b73390afff405f88fe1e3eee032e927057f69e028e8cb3bc3d1cab67",
         "licenses/OFL-WenKaiGB.txt": "a8aa32c38a3402ba4e40fb6d39c913300dd4a0336290dce5c14e3a2f9308d092"
       }
     }

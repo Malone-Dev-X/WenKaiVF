@@ -680,8 +680,8 @@ class SimpleVariableTests(unittest.TestCase):
     def test_repository_pins_latest_shared_and_declares_four_families(self):
         metadata = json.loads((REPO / 'sources/upstream-inputs.json').read_text(encoding='utf-8'))
         self.assertEqual(metadata['shared']['commit'], '7ec49cd9538e205f1f849c9eb747dea8c97ded9f')
-        self.assertEqual(metadata['sources']['wenkai']['commit'], 'f7d619550cd46ba4bc4c8bdd69bd417cf740bd72')
-        self.assertEqual(metadata['sources']['wenkai-gb']['commit'], 'cdc2da2587f4ae2a82dd321f4cb9072574021b32')
+        self.assertEqual(metadata['sources']['wenkai']['commit'], 'b3c80faad2a95745a1733ca96efabf3c169b3746')
+        self.assertEqual(metadata['sources']['wenkai-gb']['commit'], '8b36fb73ccc1df2a7c21329bf62ca21cbe54e97a')
         self.assertEqual(set(simple.FAMILIES), {'wenkai', 'wenkai-mono', 'wenkai-gb', 'wenkai-mono-gb'})
         self.assertEqual(
             simple.NAMED_INSTANCES,
