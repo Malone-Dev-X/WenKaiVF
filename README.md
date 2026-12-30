@@ -185,8 +185,8 @@ uv run python sources/build_simple_variable.py --compiler fontmake --clean-work
   进程，九字重校验 worker 不超过 `N`），`N` 必须为 `>= 1` 的正整数；默认自动
   并行（仅多核且字形数达到阈值时启用，`--jobs 1` 强制串行，`N >= 2`
   显式请求并行）。
-- 四家族全部中间产物早期 `du` 估算约占用 6.5 GiB 磁盘（2026-12-27
-  清理实测逻辑文件体积 5,496.8 MiB），建议清理或使用 `--clean-work`。
+- 中间产物包含大量 UFO/缓存文件，建议使用 `--clean-work` 或在构建后执行
+  `--clean-only` 清理。
 
 构建分阶段耗时记录在机器报告 `timings` 中（`validate_parts`
 为校验各 worker 耗时累计，并行校验时可能大于 `validate` 墙钟耗时；校验失败时
@@ -325,8 +325,10 @@ uv run python sources/check_upstream_updates.py --dry-run
 - [`documentation/WenKaiVF-v0.1.0-vs-v0.2.0-glyph-diff.pdf`](documentation/WenKaiVF-v0.1.0-vs-v0.2.0-glyph-diff.pdf)：
   四家族 v0.1.0→v0.2.0 字形轮廓对照（wght 400/500/700/900；
   100/400 与 v0.1.0 一致，500/700/900 为新字形曲线，192 组中 84 组变化）
-- [`documentation/variable-font-simple-rebuild.md`](documentation/variable-font-simple-rebuild.md)：方案、算法、校验范围、特性支持清单、实测结果与
-  fontc A/B 记录
+- [`documentation/variable-font-simple-rebuild.md`](documentation/variable-font-simple-rebuild.md)：
+  架构、字形曲线算法、校验契约、特性支持与构建/发布流程
+- [`documentation/verification-v0.2.0.md`](documentation/verification-v0.2.0.md)：
+  v0.2.0 构建验证记录（输出哈希/体积、耗时、字形曲线对照与编译器选择结论）
 - [`documentation/variable-font-demo.html`](documentation/variable-font-demo.html)：四家族交互展示与页面自测
 - [`sources/build_simple_variable.py`](sources/build_simple_variable.py)：构建、验证、原子发布、清理与
   provenance 入口
